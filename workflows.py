@@ -23,6 +23,7 @@ import resources as R
 
 DB = R.DATA / "workflows.json"
 ROLES = ("GPT", "DS")
+TEAM_ROLES = ("team-lead", "implementer", "reviewer", "debugger")
 GPT_EFFORTS = ("auto", "low", "medium", "high", "xhigh", "max", "ultra", "persistent")
 DS_EFFORTS = ("auto", "off", "low", "high", "max")
 MAX_NODES = 24
@@ -87,8 +88,62 @@ def builtin_pair() -> dict:
     }
 
 
+
+def builtin_agent_teams() -> dict:
+    """Superpowers-style subagent pipeline with an Agent Teams role contract."""
+    return {
+        "id": "builtin-agent-teams",
+        "name": "Agent Teams 团队流水线",
+        "description": "借鉴 superpowers：team-lead 计划与任务拆分 → implementer 独立子任务实现 → reviewer 三维并行审查 → 闸门 → debugger → team-lead 总复核。含文件所有权边界。",
+        "tier": "advanced",
+        "start": "lead_plan",
+        "max_rounds": 3,
+        "max_steps": 30,
+        "nodes": [
+            {"id": "lead_plan", "type": "agent", "teamRole": "team-lead", "title": "① team-lead · 计划与任务拆分", "role": "GPT", "effort": "auto", "owns": [],
+             "prompt": "你是多智能体团队的 team-lead。先借鉴 superpowers 的 subagent-driven-development：先计划，再把计划拆成可独立验收的子任务。必须输出：1）原任务目标、验收标准和风险；2）2–5 个 TASK 卡，每张写 TASK-ID、目标、允许修改的文件所有权边界（精确到路径/通配符）、不得触碰的文件、验收标准、验证方法、依赖关系；3）哪些工作可并行、哪些必须串行；4）明确只有 implementer 可在自己的 owns 范围写入，reviewer/debugger 只读。不要自己实现；可用只读工具核对文件，但不要修改。缺少项目证据时明确说明缺口，不要编造路径。",
+             "x": 20, "y": 20},
+            {"id": "implement", "type": "agent", "teamRole": "implementer", "title": "② implementer · 独立子任务实现", "role": "DS", "effort": "auto", "owns": ["task-card owned paths only"],
+             "prompt": "你是 team-lead 派发的独立 implementer。按 superpowers 的 fresh-subagent 原则，只依据本轮任务卡、文件所有权边界、验收标准与必要的最小上下文工作；不要假设未读过的文件。每轮只领取尚未验收的下一个 TASK-ID，逐任务独立实现：先复述 TASK-ID/文件范围/验收，再实施并运行可行的最小验证。严禁修改团队计划或 owns 分配给其他角色的文件；跨范围需求写进报告，不能直接改。输出 TASK-ID、改动文件、验证证据；若全部任务已完成写 [ALL_TASKS_DONE]。",
+             "x": 250, "y": 20},
+            {"id": "review_parallel", "type": "parallel", "title": "③ reviewer · 并行审查", "branches": ["review_spec", "review_security", "review_quality"], "join": "gate", "x": 480, "y": 20},
+            {"id": "review_spec", "type": "agent", "teamRole": "reviewer", "title": "reviewer · 规范与验收", "role": "GPT", "effort": "auto", "owns": [],
+             "prompt": "你是独立 reviewer（规范与验收维度），只读，不得修改文件。对照用户任务和 team-lead 的每张 TASK 卡，逐任务核对规范符合度、验收标准、边界条件与测试证据；不能只给概括结论。核对是否存在越权文件修改或遗漏项。输出：逐任务清单（通过/缺陷+证据+应修改什么）。最后一行只写 [PASS] 或 [REVISE]；只有每个任务都通过才写 [PASS]。",
+             "x": 20, "y": 150},
+            {"id": "review_security", "type": "agent", "teamRole": "reviewer", "title": "reviewer · 安全与所有权", "role": "GPT", "effort": "auto", "owns": [],
+             "prompt": "你是独立 reviewer（安全与文件所有权维度），只读，不得修改文件。检查：是否只改了 implementer 在任务卡、owns 限定范围内的文件；是否越界修改/删除/泄露密钥/执行危险命令；依赖、权限、输入与路径边界是否安全。逐项给出证据与具体风险。不要代替其他 reviewer 评价代码风格。最后一行只写 [PASS] 或 [REVISE]。",
+             "x": 250, "y": 150},
+            {"id": "review_quality", "type": "agent", "teamRole": "reviewer", "title": "reviewer · 质量与可维护性", "role": "DS", "effort": "auto", "owns": [],
+             "prompt": "你是独立 reviewer（质量与可维护性维度），只读，不得修改文件。检查实现是否简洁、可读、可维护、可测试，是否覆盖失败路径、并发/边界条件和回归风险；检查验证是否足以支撑通过结论。按严重级别列出缺陷与证据，给出最小修改建议。最后一行只写 [PASS] 或 [REVISE]。",
+             "x": 480, "y": 150},
+            {"id": "gate", "type": "gate", "title": "④ 验收闸门", "x": 480, "y": 260},
+            {"id": "debugger", "type": "agent", "teamRole": "debugger", "title": "⑤ debugger · 定位问题", "role": "DS", "effort": "auto", "owns": [],
+             "prompt": "你是 debugger，只读。基于上一轮 reviewer 的具体缺陷和 implementer 的成果，提出 1–3 个可证伪的竞争假设，用已有证据验证/排除，给出最可能根因、最小复现或验证步骤，并向 implementer 输出修复任务卡（TASK-ID、可修改文件范围、验收标准）。不要修改文件，不要只说“再检查一下”。如果证据不足，写清缺少什么。",
+             "x": 250, "y": 260},
+            {"id": "lead_final", "type": "agent", "teamRole": "team-lead", "title": "⑥ team-lead · 总复核与汇总", "role": "GPT", "effort": "auto", "owns": [],
+             "prompt": "你是 team-lead，正在做总复核（不是新实现）。根据用户任务、team-lead 的任务拆分、implementer 结果、各 reviewer 意见与 debugger 诊断，逐项核对：每张 TASK 卡是否通过、文件所有权边界是否遵守、整体集成与回归风险。汇总为面向用户的最终答复：完成了什么、验证证据、仍有限制/未完成项。只读，不得改文件。",
+             "x": 20, "y": 260},
+            {"id": "done", "type": "end", "title": "✓ 完成", "x": 250, "y": 330}
+        ],
+        "edges": [
+            {"from": "lead_plan", "to": "implement", "when": "always"},
+            {"from": "implement", "to": "review_parallel", "when": "always"},
+            {"from": "review_parallel", "to": "review_spec", "when": "always"},
+            {"from": "review_parallel", "to": "review_security", "when": "always"},
+            {"from": "review_parallel", "to": "review_quality", "when": "always"},
+            {"from": "review_spec", "to": "gate", "when": "always"},
+            {"from": "review_security", "to": "gate", "when": "always"},
+            {"from": "review_quality", "to": "gate", "when": "always"},
+            {"from": "gate", "to": "lead_final", "when": "pass"},
+            {"from": "gate", "to": "debugger", "when": "fail"},
+            {"from": "debugger", "to": "implement", "when": "always"},
+            {"from": "lead_final", "to": "done", "when": "always"}
+        ]
+    }
+
+
 def _default_store() -> dict:
-    return {"version": 1, "workflows": [builtin_review_loop(), builtin_pair()]}
+    return {"version": 1, "workflows": [builtin_review_loop(), builtin_pair(), builtin_agent_teams()]}
 
 
 def load_all() -> list[dict]:
@@ -155,8 +210,8 @@ def normalize(spec: dict) -> dict:
         if not isinstance(raw, dict):
             raise ValueError(f"第 {index + 1} 个节点不是对象")
         kind = str(raw.get("type") or "agent").strip().lower()
-        if kind not in ("agent", "gate", "end"):
-            raise ValueError(f"节点 {index + 1} 的类型必须是 agent、gate 或 end")
+        if kind not in ("agent", "gate", "end", "parallel"):
+            raise ValueError(f"节点 {index + 1} 的类型必须是 agent、gate、end 或 parallel")
         nid = _node_id(raw.get("id"), index, seen_ids)
         node = {"id": nid, "type": kind, "title": _short_text(raw.get("title"), 60, nid)}
         try:
@@ -179,10 +234,25 @@ def normalize(spec: dict) -> dict:
             allowed = GPT_EFFORTS if role == "GPT" else DS_EFFORTS
             if effort not in allowed:
                 effort = "auto"
-            node.update(role=role, prompt=prompt.strip(), effort=effort)
+            team_role=str(raw.get("teamRole") or "").strip().lower()
+            if team_role not in TEAM_ROLES:team_role=""
+            owns=raw.get("owns")
+            if isinstance(owns,str):owns=re.split(r"[,;\n]+",owns)
+            if not isinstance(owns,list):owns=[]
+            owns=[_short_text(x,200) for x in owns if _short_text(x,200)][:20]
+            node.update(role=role, prompt=prompt.strip(), effort=effort, teamRole=team_role, owns=owns)
+        elif kind=="parallel":
+            branches=raw.get("branches") if isinstance(raw.get("branches"),list) else []
+            node["branches"]=[str(x) for x in branches if isinstance(x,str)][:4]
+            node["join"]=str(raw.get("join") or "")
         nodes.append(node)
 
     ids = {n["id"] for n in nodes}
+    for node in nodes:
+        if node["type"]=="parallel":
+            node["branches"]=[b for b in node.get("branches",[]) if b in ids and next(x["type"] for x in nodes if x["id"]==b)=="agent"]
+            if len(node["branches"])<1:raise ValueError(f"并行节点「{node['title']}」至少需要一个 agent 分支")
+            if node.get("join") not in ids:node["join"]=""
     raw_edges = spec.get("edges") or []
     if not isinstance(raw_edges, list):
         raise ValueError("edges 必须是数组")
@@ -328,6 +398,7 @@ COMPILE_PROMPT = """你是 selkimi 的工作流配置器。把用户的一句话
 3. 如果流程含复核/闸门：复核节点必须是 agent，prompt 必须要求它在最后一行只写 [PASS] 或 [REVISE] 并给出具体缺陷；把复核节点连到 gate，再分别从 gate 连出 pass 与 fail。fail 最好回到执行节点形成回路（不要直接回到 gate）。
 4. 用户没有特别要求复杂结构时，优先 2–4 个 agent 的清晰链路，不要堆节点。用户要循环/重新评审时再加 gate 和回边。
 5. 总预算 max_rounds 1–5、max_steps 1–24，可按需要选择。工作流名称不超过 30 字。
+6. 如果用户要求多智能体团队/并行审查/文件所有权：可给 agent 增加可选字段 teamRole（"team-lead"|"implementer"|"reviewer"|"debugger"）与 owns（字符串数组，表示该 implementer 只能修改的路径或通配符；其他角色 owns 为空表示只读）。可增加 type="parallel" 节点：字段 branches 为要并行运行的 reviewer 节点 id 数组，join 为并行结束后汇聚的 gate 节点 id；被 branches 引用的 reviewer agent 仍要出现在 nodes 中。并行的多个 reviewer 都通过（末行 [PASS]）才可通过。
 JSON 形态：
 {"name":"名称","description":"一句话说明","tier":"simple","start":"n1","max_rounds":3,"max_steps":12,
  "nodes":[{"id":"n1","type":"agent","title":"规划","role":"GPT","effort":"auto","prompt":"...","x":20,"y":40}],

@@ -818,7 +818,7 @@ $('pick').onclick=async()=>{
 }
 
 // ---- Tiered sub-agent workflows (REA: Langflow nodes/edges + ClawsGO chat-first agent UX) ----
-const WF_KIND_LABEL={agent:'子智能体',gate:'复核闸门',end:'结束'}
+const WF_KIND_LABEL={agent:'子智能体',gate:'复核闸门',parallel:'并行审查',end:'结束'}
 const WF_GPT_EFFORTS=['auto','low','medium','high','xhigh','max','ultra','persistent']
 const WF_DS_EFFORTS=['auto','off','low','high','max']
 function wfClone(x){return JSON.parse(JSON.stringify(x))}
@@ -860,10 +860,15 @@ function wfInspectorHTML(){
  if(n.type==='agent'){
   h+='<label>模型<select data-wf-field="role"><option value="GPT"'+(n.role==='GPT'?' selected':'')+'>GPT</option><option value="DS"'+(n.role==='DS'?' selected':'')+'>DeepSeek</option></select></label>'
   h+='<label>思考深度<select data-wf-field="effort">'+wfEffortOptions(n.role||'DS',n.effort||'auto')+'</select></label>'
-  h+='<label>子智能体指令<textarea rows="4" data-wf-field="prompt">'+esc(n.prompt||'')+'</textarea></label>'
-  h+='<small class="muted">{{input}} 任务　{{previous}} 上一步输出　{{round}} 轮次</small>'
+  const troles=[['','通用'],['team-lead','team-lead · 计划/拆分/总复核'],['implementer','implementer · 独立子任务实现'],['reviewer','reviewer · 只读审查'],['debugger','debugger · 只读诊断']]
+  h+='<label>团队角色<select data-wf-field="teamRole">'+troles.map(([v,t])=>'<option value="'+v+'"'+((n.teamRole||'')===v?' selected':'')+'>'+t+'</option>').join('')+'</select></label>'
+  const owns=Array.isArray(n.owns)?n.owns.join(', '):(n.owns||'')
+  h+='<label>文件所有权（只可修改这些路径）<input data-wf-field="owns" value="'+esc(owns)+'" placeholder="如 src/a.py, tests/**"></label>'
+  h+='<small class="muted">只有 implementer 可在 owns 范围写入；其他团队角色只读。{{input}} 任务　{{previous}} 上一步输出　{{round}} 轮次</small>'
  }else if(n.type==='gate'){
   h+='<p class="muted">根据上一步末行的 <b>[PASS]</b> 或 <b>[REVISE]</b> 选择下一步。</p>'
+ }else if(n.type==='parallel'){
+  h+='<p class="muted">并行审查：这些 reviewer 分支同时运行，全部通过才继续。<br>分支：'+esc((n.branches||[]).map(x=>wfNodeName(x)).join('、')||'（无）')+'<br>汇合节点：'+esc(wfNodeName(n.join||'')||'（无）')+'</p>'
  }else{
   h+='<p class="muted">流程到此结束。没有后续连线的节点也会结束流程。</p>'
  }
@@ -887,7 +892,7 @@ function paintWorkflow(){
    '<div class="row"><button class="primary" data-a="wfCompose" '+(wfBusy?'disabled':'')+'>'+(wfBusy?'正在生成…':'用 GPT 生成流程图')+'</button><span class="muted">生成后可编辑节点。</span></div>'+
    '</div>'
  }else{
-  const nodes=wfDraft.nodes.map(n=>'<div class="wfNode '+n.type+(n.id===wfSel?' sel':'')+'" data-wf-node="'+esc(n.id)+'" title="拖动改位置，点击选中" style="left:'+Number(n.x||0)+'px;top:'+Number(n.y||0)+'px"><span class="wfKind">'+esc(WF_KIND_LABEL[n.type]||n.type)+'</span><b>'+esc(n.title||n.id)+'</b><small>'+esc(n.type==='agent'?((n.role||'DS')+' · '+settingLabel(n.effort)):(n.type==='gate'?'PASS / REVISE':'流程终点'))+'</small></div>').join('')
+  const nodes=wfDraft.nodes.map(n=>'<div class="wfNode '+n.type+(n.id===wfSel?' sel':'')+'" data-wf-node="'+esc(n.id)+'" title="拖动改位置，点击选中" style="left:'+Number(n.x||0)+'px;top:'+Number(n.y||0)+'px"><span class="wfKind">'+esc(WF_KIND_LABEL[n.type]||n.type)+'</span><b>'+esc(n.title||n.id)+'</b><small>'+esc(n.type==='agent'?((n.teamRole?n.teamRole+' · ':'')+(n.role||'DS')+' · '+settingLabel(n.effort)):(n.type==='gate'?'PASS / REVISE':n.type==='parallel'?'并行运行 reviewer':'流程终点'))+'</small></div>').join('')
   const edgeList=wfDraft.edges.length?wfDraft.edges.map((e,i)=>'<span class="wfEdgeChip">'+esc(wfNodeName(e.from))+' → '+esc(wfNodeName(e.to))+'<select data-wf-edge="'+i+'" title="连线条件"><option value="always"'+(e.when==='always'?' selected':'')+'>总是</option><option value="pass"'+(e.when==='pass'?' selected':'')+'>PASS</option><option value="fail"'+(e.when==='fail'?' selected':'')+'>需修改</option></select><button data-a="wfDelEdge" data-v="'+i+'" title="删除连线">×</button></span>').join(''):'<span class="muted">暂无连线</span>'
   main='<div class="wfMetaRow"><label>名称<input id="wfName" data-wf-meta="name" value="'+esc(wfDraft.name||'')+'"></label><label class="grow">说明<input data-wf-meta="description" value="'+esc(wfDraft.description||'')+'"></label></div>'+
    '<div class="wfEdit"><div class="wfCanvasWrap"><div class="wfCanvas" id="wfCanvas" style="width:760px;height:370px"><svg id="wfEdges" width="760" height="370" aria-hidden="true">'+wfEdgeMarkup()+'</svg>'+nodes+'</div><small class="muted">拖动节点可调整位置</small></div>'+wfInspectorHTML()+'</div>'+
@@ -957,7 +962,7 @@ async function wfAction(a,v,el){
   try{await api('workflowDelete',{workflowId:wfDraft.id});wfList=await api('workflows');wfDraft=wfList.length?wfClone(wfList[0]):wfFresh();wfSel=wfDraft.start||null;wfTab=wfDraft.tier==='simple'?'natural':'advanced';wfNatural=wfDraft.description||'';wfNotice='已删除';paintWorkflow()}catch(e){wfNotice='删除失败：'+(e.message||e);paintWorkflow()}
   return
  }
- if(a==='wfAddAgent'){const id=wfNextId('n');wfDraft.nodes.push({id,type:'agent',title:'子智能体 '+id,role:'DS',effort:'auto',prompt:'你是子智能体。根据上游输入和用户任务完成分配给你的工作；不确定时说明缺口，不编造事实。',x:20+((wfDraft.nodes.length%3)*230),y:40+(Math.floor(wfDraft.nodes.length/3)*140)});wfSel=id;wfNotice='';paintWorkflow();return}
+ if(a==='wfAddAgent'){const id=wfNextId('n');wfDraft.nodes.push({id,type:'agent',teamRole:'implementer',owns:'',title:'子智能体 '+id,role:'DS',effort:'auto',prompt:'你是子智能体。根据上游输入和用户任务完成分配给你的工作；不确定时说明缺口，不编造事实。',x:20+((wfDraft.nodes.length%3)*230),y:40+(Math.floor(wfDraft.nodes.length/3)*140)});wfSel=id;wfNotice='';paintWorkflow();return}
  if(a==='wfAddGate'){const id=wfNextId('g');wfDraft.nodes.push({id,type:'gate',title:'复核闸门',x:20+((wfDraft.nodes.length%3)*230),y:40+(Math.floor(wfDraft.nodes.length/3)*140)});wfSel=id;wfNotice='';paintWorkflow();return}
  if(a==='wfAddEnd'){const id=wfNextId('e');wfDraft.nodes.push({id,type:'end',title:'完成',x:20+((wfDraft.nodes.length%3)*230),y:40+(Math.floor(wfDraft.nodes.length/3)*140)});wfSel=id;wfNotice='';paintWorkflow();return}
  if(a==='wfDelNode'){

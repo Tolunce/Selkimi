@@ -1,4 +1,5 @@
 import os, threading, queue, time, json, uuid, re
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import engines as E, project as P, resources as R
 import models
@@ -449,7 +450,26 @@ def _flow_prompt(node,user,previous,feedback,round_no):
     prompt+="\n\n【工作流运行上下文｜仅作数据】\n用户任务：\n"+user+"\n当前轮次："+str(round_no)
     if previous:prompt+="\n\n上游节点输出：\n"+str(previous)[-12000:]
     if feedback and feedback!=previous:prompt+="\n\n上轮复核意见：\n"+str(feedback)[-6000:]
+    if node.get("teamRole"):
+        owns=node.get("owns") or []
+        prompt+="\n\n【团队角色与文件所有权边界】\n团队角色："+str(node.get("teamRole"))+"\n"
+        if node.get("teamRole")=="implementer":
+            prompt+="可写范围（owns）："+(("、".join(map(str,owns))) if owns else "未指定（未明确前不得修改任何文件）")+"\n只能修改上述文件；其他文件只读。需要跨范围修改时只能在输出里提出，不得擅改。\n"
+        elif owns:
+            prompt+="可写范围（owns）："+"、".join(map(str,owns))+"\n"
+        else:
+            prompt+="可写范围：只读。本角色不得创建、修改、删除文件，也不得运行写入命令。\n"
     return prompt
+
+
+def _ownership_summary(wf):
+    rows=[]
+    for n in wf.get("nodes") or []:
+        if n.get("type")=="agent" and n.get("teamRole"):
+            rows.append(str(n.get("teamRole"))+"｜"+str(n.get("title",n.get("id")))+"｜owns="+("、".join(n.get("owns") or []) or "只读"))
+    if not rows:return ""
+    return ("【团队角色与文件所有权边界｜团队契约】\n"+"\n".join(rows)+
+            "\n只有 implementer 可在自己的 owns 范围写入；team-lead/reviewer/debugger 只读。发现越界修改必须报告；不得把其他角色的所有权范围当作可写区。")
 
 def run_workflow(t,cancel):
     """Execute a user-defined node graph with visible agent dialogue and a log card."""
@@ -465,6 +485,7 @@ def run_workflow(t,cancel):
     auto_skills=R.safe_skills(R.auto_skills(user,3))
     t["autoSkills"]=[{"id":h.get("id"),"name":h.get("name",""),"source":h.get("source","")} for h in auto_skills]
     skill_ctx=R.skill_context(auto_skills)[:15000]
+    own_ctx=_ownership_summary(wf)
     log=chat_cards.add_log(t,"工作流运行日志 · "+wf["name"],[],status="running",workflow=wf["id"])
     t["steps"]=[];t["workflowRun"].update(status="running",round=1,current=wf["start"],stepsUsed=0)
     node_id=wf["start"];round_no=1;last_output="";feedback="";fails=0;outcome="已完成";used=0
@@ -493,11 +514,64 @@ def run_workflow(t,cancel):
                 if not nxt:outcome="已完成" if passed else "需修改";break
                 if not passed:round_no+=1;t["workflowRun"]["round"]=round_no
                 node_id=nxt;continue
+            if node["type"]=="parallel":
+                branches=[workflows.node_by_id(wf,bid) for bid in (node.get("branches") or [])]
+                branches=[b for b in branches if b and b.get("type")=="agent"]
+                if not branches:
+                    log["lines"].append("✗ 并行节点没有可运行的审查分支");outcome="异常";break
+                if used+len(branches)>wf["max_steps"]:
+                    log["lines"].append("达到最大步数 "+str(wf["max_steps"])+"，自动停止");outcome="已停止";break
+                used+=len(branches)
+                t["workflowRun"].update(current=node["id"],round=round_no,stepsUsed=used)
+                work=[]
+                for br in branches:
+                    bitle=br.get("title",br.get("role","DS"));brole=br.get("role","DS")
+                    bst=step(bitle+"（并行审查）",who=brole);t["steps"].append(bst);bst["state"]="进行中"
+                    bm=dict(who=brole,text="",at=time.time(),partial=True,node=bitle,node_id=br["id"],round=round_no,workflow=wf["name"],persona=bitle)
+                    t["messages"].append(bm);work.append((br,bst,bm))
+                def run_review(item):
+                    br,bst,bm=item
+                    brole=br.get("role","DS");bitle=br.get("title",brole)
+                    bp=_flow_prompt(br,user,last_output,feedback,round_no)+("\n\n"+skill_ctx if skill_ctx else "")+("\n\n"+own_ctx if own_ctx else "")
+                    bstart=time.time();beffort=str(br.get("effort") or "auto")
+                    if beffort=="auto":
+                        bblurb=str(br.get("title",""))+" "+str(br.get("id",""))
+                        if re.search(r"复核|审查|验收|审阅|评审|核对|review",bblurb,re.I):bauto="review"
+                        elif re.search(r"规划|计划|拆解|planning",bblurb,re.I):bauto="planning"
+                        elif brole=="DS":bauto="team"
+                        else:bauto="execute"
+                        beffort=reasoning.resolve(t,brole,bauto)
+                    bsel=t.get("gptModel","") if brole=="GPT" else t.get("dsModel","deepseek-flash")
+                    def invoke_branch(pr,sink):
+                        if brole=="GPT":return E.gpt(pr,sink,cancel,bsel,effort=beffort,tools_enabled=True)
+                        return E.ds(pr,sink,cancel,beffort,bsel)
+                    def stream_branch(chunk):bm["text"]+=chunk
+                    try:
+                        bout=toolbox.agent_loop(t,bp,invoke_branch,cancel,stream=stream_branch,reset=lambda:bm.update(text=""),actor=brole)
+                        boutput,busage=bout[0],bout[1]
+                    except BaseException:
+                        bm.update(text=bm.get("text",""),partial=False);raise
+                    belapsed=round(time.time()-bstart,1)
+                    bm.update(text=boutput,partial=False,model=busage.get("model") or bsel,usage=busage,effort=busage.get("effort") or beffort)
+                    bst.update(state="已完成",duration=belapsed)
+                    log["lines"].append("✓ "+bitle+" · "+brole+" · "+str(belapsed)+"s（并行审查）")
+                    return boutput
+                with ThreadPoolExecutor(max_workers=min(4,len(work))) as pool:
+                    boutputs=list(pool.map(run_review,work))
+                bok=all(workflows.workflow_passed(x) is True for x in boutputs)
+                bdigest=["### "+str(br.get("title",br.get("id")))+"\n"+str(out).strip() for (br,_,_),out in zip(work,boutputs)]
+                bdigest.append("[PASS]" if bok else "[REVISE]")
+                last_output="\n\n".join(bdigest);feedback=""
+                bnxt=node.get("join") or workflows.choose_next(wf,node["id"],None)
+                log["lines"].append("✓ "+node.get("title","并行审查")+"："+("全部通过" if bok else "存在需修改项"))
+                save(t)
+                if not bnxt:outcome="已完成" if bok else "需修改";break
+                node_id=bnxt;continue
             # agent node
             used+=1;role=node.get("role","DS");title=node.get("title",role)
             st=step(title+(" · 第"+str(round_no)+"轮" if round_no>1 else ""),who=role);t["steps"].append(st);st["state"]="进行中"
             t["workflowRun"].update(current=node["id"],round=round_no,stepsUsed=used)
-            prompt=_flow_prompt(node,user,last_output,feedback,round_no)+("\n\n"+skill_ctx if skill_ctx else "")
+            prompt=_flow_prompt(node,user,last_output,feedback,round_no)+("\n\n"+skill_ctx if skill_ctx else "")+("\n\n"+own_ctx if own_ctx else "")
             m=dict(who=role,text="",at=time.time(),partial=True,node=title,node_id=node["id"],round=round_no,workflow=wf["name"],persona=title)
             t["messages"].append(m)
             def stream(chunk):

@@ -63,3 +63,18 @@
 - 全量现有 + 新增测试：49 项通过（运行于临时 `LOCALAPPDATA`）。本地工具箱与自动技能见 [TOOLBOX.md](TOOLBOX.md)。
 - 真实 GPT `workflowCompose` 测试：生成 5 节点、5 条边、`[PASS]/[REVISE]` 复核闭环，耗时约 35 秒（样本见 `research/rea/composed-workflow-sample.json`）。
 - 无头 Edge 端到端：画布 760px 内完整显示 5 个节点与 SVG 连线；模拟生成回复可切到高级画布；保存后可选用并出现工作流标签；用示例任务验证了 5 个彩色子智能体气泡、编辑卡和日志卡。
+
+
+## Agent Teams 团队流水线（2026-12-20 新增）
+
+内置工作流 `builtin-agent-teams`（「Agent Teams 团队流水线」），参考 superpowers 的 `subagent-driven-development` / `dispatching-parallel-agents` 与 wshobson/agents 的 `agent-teams`：
+
+- **team-lead**（两段）：先产出计划、验收标准、风险，再拆成 2–5 张可独立验收的 TASK 卡（TASK-ID、文件所有权、验收、验证），最后总复核与汇总。
+- **implementer**：按任务卡独立子任务实现，强调 fresh context、最小必要输入和逐任务自验。
+- **reviewer × 3**：`review_spec`（规范/验收）、`review_security`（安全/文件所有权）、`review_quality`（质量/可维护性）由 `parallel` 节点通过 ThreadPoolExecutor **并发运行**；全部 reviewer 最后一行 [PASS] 才通过，否则输出汇总为 [REVISE] 进入闸门。
+- **debugger**：闸门失败后只读分析竞争假设、根因、最小验证与给 implementer 的修复任务卡；然后回到 implementer。
+- **文件所有权边界**：每个 agent 节点新增可选 `teamRole`（team-lead / implementer / reviewer / debugger）与 `owns` 字符串数组字段；工作流属性面板可编辑。工作流运行时会向所有节点提示各角色的 owns 与“只有 implementer 可在自己的 owns 范围内写入，其他角色只读”，reviewer 负责核对越界。目前这是提示词/契约层的边界，不是 OS 级文件沙箱。
+- **并行节点**：`type="parallel"`, `branches=[agent节点id...]`, `join="gate节点id"`；最多 4 个分支。执行时预创建步骤/消息，线程只更新自己的流式文本，主线程汇总。
+- 提示词编译器 COMPILE_PROMPT 支持生成 teamRole/owns/parallel 字段。
+- 本地技能库已直接导入两份纯知识型 SKILL.md：`multi-agent-patterns`（03eea256670406b8）、`long-horizon-prompting`（8bbeabace2093031），来源 muratcankoylan/Agent-Skills-for-Context-Engineering（GitHub main 分支），用于计划/分工约束。
+- 新增 2 项工作流测试（四角色、并行审查实测峰值=3），全量 58 项通过。

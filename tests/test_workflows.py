@@ -4,6 +4,7 @@ import os
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -30,12 +31,27 @@ class WorkflowDefinitions(unittest.TestCase):
 
     def test_builtins_seed_and_validate(self):
         items = workflows.load_all()
-        self.assertEqual([x["id"] for x in items], ["builtin-review-loop", "builtin-quick-pair"])
+        self.assertEqual([x["id"] for x in items], ["builtin-review-loop", "builtin-quick-pair", "builtin-agent-teams"])
         for item in items:
             normalized = workflows.normalize(item)
             self.assertEqual(normalized["id"], item["id"])
             self.assertEqual(len(normalized["nodes"]), len(item["nodes"]))
             self.assertEqual({e["when"] for e in normalized["edges"]} <= {"always", "pass", "fail"}, True)
+
+    def test_agent_teams_has_four_roles_and_parallel_review(self):
+        wf = workflows.normalize(workflows.builtin_agent_teams())
+        roles = {n.get("teamRole") for n in wf["nodes"] if n["type"] == "agent"}
+        self.assertEqual(roles, {"team-lead", "implementer", "reviewer", "debugger"})
+        par = next(n for n in wf["nodes"] if n["type"] == "parallel")
+        self.assertEqual(len(par["branches"]), 3)
+        self.assertEqual(par["join"], "gate")
+        impl = next(n for n in wf["nodes"] if n.get("teamRole") == "implementer")
+        self.assertTrue(impl["owns"])
+        custom = workflows.normalize({"nodes": [
+            {"id": "a", "type": "agent", "role": "DS", "teamRole": "implementer", "owns": "src/a.py, tests/test_a.py", "prompt": "x"},
+            {"id": "b", "type": "parallel", "branches": ["a"], "join": "a", "title": "p"},
+        ]})
+        self.assertEqual(custom["nodes"][0]["owns"], ["src/a.py", "tests/test_a.py"])
 
     def test_invalid_definitions_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "至少需要一个节点"):
@@ -159,6 +175,44 @@ class WorkflowRunner(unittest.TestCase):
         outcome = jobs.run_workflow(task, threading.Event())
         self.assertEqual(outcome, "已完成")
         self.assertEqual([m["who"] for m in task["messages"][1:]], ["GPT", "DS", "GPT"])
+        self.assertEqual(task["workflowRun"]["status"], "已完成")
+
+    def test_parallel_review_branches_run_concurrently(self):
+        lock = threading.Lock()
+        active = {"now": 0, "peak": 0}
+        def fake_gpt(prompt, stream, cancel, selected="", **kwargs):
+            if "PARALLEL_REVIEW" in prompt:
+                with lock:
+                    active["now"] += 1
+                    active["peak"] = max(active["peak"], active["now"])
+                time.sleep(0.15)
+                with lock:
+                    active["now"] -= 1
+                text = "逐项通过。\n[PASS]"
+            else:
+                text = "计划完成。"
+            stream(text)
+            return text, {"model": "stub-gpt", "totalTokens": 1, "effort": kwargs.get("effort")}
+        jobs.E.gpt = fake_gpt
+        wf = {
+            "id": "test-parallel", "name": "并行审查测试", "start": "src", "max_steps": 20, "max_rounds": 1,
+            "nodes": [
+                {"id": "src", "type": "agent", "role": "GPT", "title": "lead", "prompt": "plan"},
+                {"id": "par", "type": "parallel", "title": "并行审查", "branches": ["r1", "r2", "r3"], "join": "gate"},
+                {"id": "r1", "type": "agent", "role": "GPT", "teamRole": "reviewer", "title": "审查1", "prompt": "PARALLEL_REVIEW one"},
+                {"id": "r2", "type": "agent", "role": "GPT", "teamRole": "reviewer", "title": "审查2", "prompt": "PARALLEL_REVIEW two"},
+                {"id": "r3", "type": "agent", "role": "GPT", "teamRole": "reviewer", "title": "审查3", "prompt": "PARALLEL_REVIEW three"},
+                {"id": "gate", "type": "gate", "title": "gate"},
+                {"id": "done", "type": "end", "title": "done"},
+            ],
+            "edges": [{"from": "src", "to": "par", "when": "always"},
+                      {"from": "gate", "to": "done", "when": "pass"}],
+        }
+        task = self._task(wf)
+        outcome = jobs.run_workflow(task, threading.Event())
+        self.assertEqual(outcome, "已完成")
+        self.assertEqual(active["peak"], 3)
+        self.assertTrue(any(m.get("node_id") in ("r1", "r2", "r3") for m in task["messages"][1:]))
         self.assertEqual(task["workflowRun"]["status"], "已完成")
 
     def test_edit_card_diff_stats(self):

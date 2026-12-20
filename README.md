@@ -22,6 +22,12 @@ selkimi 是一个 Windows 本地多智能体工作台：GPT 与 DeepSeek协作�
 
 项目没有云端服务器。页面由 `http://127.0.0.1` 的随机端口提供，并用随机密钥保护 API。只允许本机访问。
 
+## Agent Teams 工作流与已导入技能
+
+内置 **Agent Teams 团队流水线**（工作流面板）实现了 team-lead 计划与任务拆分 → implementer 独立子任务实现 → 3 个 reviewer 并行审查 → 验收闸门 → debugger 定位 → team-lead 总复核的流程。节点新增 `teamRole` 和 `owns`（文件所有权边界）字段，并支持 `parallel` 并行审查节点。
+
+技能库已加入两份来自 muratcankoylan/Agent-Skills-for-Context-Engineering 的纯知识型 SKILL.md：`multi-agent-patterns`、`long-horizon-prompting`，用于多智能体规划和分工约束。详见 `WORKFLOWS.md`。
+
 ## 外部 API 模型（Gemini / Claude / Qwen 等）
 
 左侧 **API 模型** 打开配置面板，分别填写 API Key、Base URL 和模型名（每行/逗号分隔），保存后打开 **模型设置**，将运行模式设为 **外部 API 模型**，再选择具体模型：

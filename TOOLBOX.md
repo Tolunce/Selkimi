@@ -106,7 +106,7 @@ python Tolunce-1\toolbox.py --stdio
 - **单窗口**：`main.pyw` 再次启动时若检测到已有的 selkimi 窗口，会聚焦它并关闭重复窗口，不再新开；旧窗口若只是关闭但本地服务仍运行，重新点击入口会开一个。
 - **自动刷新**：`state` 增加 `uiRevision`（index.html/app.js/ui.css 的 mtime+size 哈希）。前端检测到变化且空闲时自动 `location.reload()`，并在 sessionStorage 保存当前任务、草稿、消息草稿后恢复；忙时等本轮结束后刷新。本机服务与窗口都不需要手工重启。
 - **DSML 兼容**：DeepSeek 偶尔输出了原生 `<｜｜DSML｜｜ calls>` / `invoke` / `parameter` 工具调用格式，之前被当普通答复显示并结束（“帮我整理我的桌面 → 干吧”）。现在会解析为工具调用并执行/回传（支持一条消息内多个 invoke、string=true 原样字符串、数字/布尔 JSON 参数），同时 Toolbox 提示明确要求只用 `<<TOOL_CALL>>...<<END>>`。旧任务中的那条未执行原生调用保留为历史文本，没有自动重放其中的移动/删除文件命令。
-- 新增测试：`tests/test_gpt_recovery.py`（4 项）；`test_toolbox.py` 增加 DSML 解析/执行（2 项，现 13 项）。全量 56 项通过。
+- 新增测试：`tests/test_gpt_recovery.py`（4 项）；`test_toolbox.py` 增加 DSML 解析/执行（2 项，现 13 项）。全量 58 项通过。
 
 
 ## 11. 语言设置（界面 + 全部模型回复）
@@ -130,4 +130,4 @@ python Tolunce-1\toolbox.py --stdio
 - 左侧新增「API 模型」配置面板；API Key 只写入本机 `DualDeskData/providers.json`，管理接口只回 `hasKey` 不回密钥。Base URL 必须 `https://` 或 localhost/127.0.0.1 HTTP。
 - 输入框模式新增「外部」；`切换模型` 中新增「外部模型」下拉。`jobs.run_external` 用 `toolbox.agent_loop`，所以外部模型同样能流式显示、使用 12 个本地工具和自动技能；语言指令也覆盖它们。
 - 对接约束：外部模型不参与 GPT 额度恢复/目标调度/团队协作；这是单独的聊天模式。真实 API 调用需用户自己的密钥，未在无 Key 环境做联网实测；已用本地假 OpenAI 兼容端点完成端到端验证，Gemini/Claude/Qwen SSE 解析有离线单测。
-- `tests/test_providers.py` 新增 5 项，全量 56 项通过。GitHub 压缩包已按原路径 `Tolunce-1.1-github-upload.zip` 覆盖。
+- `tests/test_providers.py` 新增 5 项，全量 58 项通过。GitHub 压缩包已按原路径 `Tolunce-1.1-github-upload.zip` 覆盖。

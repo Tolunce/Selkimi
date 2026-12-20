@@ -13,7 +13,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve()
 ROOT = HERE.parents[1]
-TMP = Path(tempfile.mkdtemp(prefix="tolunce-goal-test-"))
+TMP = Path(tempfile.mkdtemp(prefix="Selkimi-goal-test-"))
 os.environ["LOCALAPPDATA"] = str(TMP)
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))

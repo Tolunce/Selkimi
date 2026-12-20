@@ -1,4 +1,4 @@
-"""Local, full-permission toolbox for Tolunce-1 agents.
+"""Local, full-permission toolbox for Selkimi agents.
 
 This is the application's own local tool layer, built after reviewing ClawsGO's
 daemon capabilities with REA:
@@ -1109,7 +1109,7 @@ def run_stdio_mcp():
     """Minimal stdio JSON-RPC (newline-delimited) MCP server for external hosts.
 
     This exposes the same local tools to DeepSeek Harness, Langflow or any MCP
-    client if the user chooses to connect them. It is not required by Tolunce's
+    client if the user chooses to connect them. It is not required by Selkimi's
     own agent loop. No login: all calls use this Windows account's permissions.
     """
     def send(obj):
@@ -1128,7 +1128,7 @@ def run_stdio_mcp():
         params = req.get("params") or {}
         if method == "initialize":
             send({"jsonrpc": "2.0", "id": mid, "result": {"protocolVersion": params.get("protocolVersion", "2025-03-26"),
-                "capabilities": {"tools": {}}, "serverInfo": {"name": "tolunce-local-toolbox", "version": "1.0.0"}}})
+                "capabilities": {"tools": {}}, "serverInfo": {"name": "Selkimi-local-toolbox", "version": "1.0.0"}}})
         elif method == "notifications/initialized":
             continue
         elif method == "tools/list":
@@ -1146,7 +1146,7 @@ def run_stdio_mcp():
 
 def main():
     import argparse
-    ap = argparse.ArgumentParser(description="Tolunce-1 local toolbox")
+    ap = argparse.ArgumentParser(description="Selkimi local toolbox")
     ap.add_argument("--stdio", action="store_true", help="作为最小 MCP/JSON-RPC stdio 服务运行")
     ap.add_argument("--list", action="store_true", help="列出工具")
     ap.add_argument("--run", help="工具名")

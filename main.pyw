@@ -16,14 +16,23 @@ KEY=secrets.token_urlsafe(32)
 cache=R.DATA/"live.json"
 last=time.time()
 pending_projects={}
+# The asset allowlist also drives the client refresh check.
+ASSETS = {
+    "/": ("index.html", "text/html"),
+    "/ui.css": ("ui.css", "text/css"),
+    "/icon.ico": ("icon.ico", "image/x-icon"),
+    **{"/" + name: (name, "application/javascript")
+       for name in ("art.js", "app.js", "workflow.js")},
+}
+
 def ui_revision():
     h=hashlib.sha1()
-    for name in ("index.html","app.js","ui.css"):
-        p=HERE/name;st=p.stat()
+    for name, _ in ASSETS.values():
+        st=(HERE/name).stat()
         h.update(f"{name}:{st.st_mtime_ns}:{st.st_size}".encode())
     return h.hexdigest()[:16]
 
-def _tolunce_windows():
+def _selkimi_windows():
     """Visible top-level Edge app windows whose title is our product."""
     u=ctypes.windll.user32;out=[]
     @ctypes.WINFUNCTYPE(ctypes.c_bool,ctypes.c_void_p,ctypes.c_void_p)
@@ -33,7 +42,7 @@ def _tolunce_windows():
                 n=u.GetWindowTextLengthW(h)
                 if n:
                     b=ctypes.create_unicode_buffer(n+1);u.GetWindowTextW(h,b,n+1)
-                    if b.value=="selkimi" or b.value.startswith(("selkimi - Microsoft Edge","Tolunce-1")):out.append(int(h))
+                    if b.value.casefold()=="selkimi" or b.value.casefold().startswith("selkimi - microsoft edge"):out.append(int(h))
         except Exception:pass
         return True
     try:u.EnumWindows(cb,0)
@@ -41,7 +50,7 @@ def _tolunce_windows():
     return out
 
 def _focus_existing_window():
-    hs=_tolunce_windows()
+    hs=_selkimi_windows()
     if not hs:return False
     try:
         u=ctypes.windll.user32
@@ -141,9 +150,8 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError,ConnectionResetError):pass
     def do_GET(self):
         if self.headers.get("Host")!=host:return self.send_error(403)
-        names={"/":("index.html","text/html"),"/app.js":("app.js","application/javascript"),"/ui.css":("ui.css","text/css"),"/icon.ico":("icon.ico","image/x-icon")}
-        if self.path not in names:return self.send_error(404)
-        f,k=names[self.path]
+        if self.path not in ASSETS:return self.send_error(404)
+        f,k=ASSETS[self.path]
         self.answer((HERE/f).read_bytes(),k)
     def do_POST(self):
         if self.path!="/api" or self.headers.get("Host")!=host or self.headers.get("Origin",url)!=url or not secrets.compare_digest(self.headers.get("X-Desk",""),KEY):
@@ -165,7 +173,7 @@ if __name__=="__main__":
         try:
             prev=json.loads(cache.read_text())
             if R.psutil.Process(prev["pid"]).create_time()==prev["start"] and R.psutil.Process(prev["pid"]).is_running():
-                # Shortcut reuse: focus the existing selkimi window.
+                # Shortcut reuse: focus the existing Selkimi window.
                 if _focus_existing_window():sys.exit()
                 launch(prev["url"]);sys.exit()
         except Exception:pass

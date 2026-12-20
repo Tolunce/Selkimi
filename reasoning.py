@@ -1,4 +1,4 @@
-"""Reasoning-depth settings and automatic selection for Tolunce-1.
+"""Reasoning-depth settings and automatic selection for Selkimi.
 
 Two independent settings:
   * ``gptEffort``  (龙妈 / GPT): auto | low | medium | high | xhigh | max | ultra | persistent

@@ -7,7 +7,7 @@ import threading
 import unittest
 from pathlib import Path
 
-_TMP = tempfile.TemporaryDirectory(prefix="tolunce-toolbox-test-")
+_TMP = tempfile.TemporaryDirectory(prefix="Selkimi-toolbox-test-")
 os.environ["LOCALAPPDATA"] = _TMP.name
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -21,7 +21,7 @@ import workflows  # noqa: E402
 
 class LocalToolboxTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(prefix="tolunce-tools-work-")
+        self.tmp = tempfile.TemporaryDirectory(prefix="Selkimi-tools-work-")
         self.root = Path(self.tmp.name)
         self.old_audit = toolbox.AUDIT
         toolbox.AUDIT = self.root / "toolbox-audit.jsonl"
@@ -37,7 +37,7 @@ class LocalToolboxTests(unittest.TestCase):
         return res
 
     def test_files_outside_project_and_chat_cards(self):
-        other = tempfile.mkdtemp(prefix="tolunce-tools-outside-")
+        other = tempfile.mkdtemp(prefix="Selkimi-tools-outside-")
         p = Path(other) / "nested" / "note.txt"
         # absolute path outside the task's project: proves there is no project fence
         r = self.run_tool("fs_write", {"path": str(p), "content": "alpha\nold line\n"})

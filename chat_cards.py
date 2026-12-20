@@ -1,4 +1,4 @@
-"""Structured cards interleaved with Tolunce-1 chat messages.
+"""Structured cards interleaved with Selkimi chat messages.
 
 The task's message list stays unchanged (all model/context logic keeps working).
 Cards live in task["events"] and the browser sorts messages + events by time.

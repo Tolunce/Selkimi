@@ -1,4 +1,4 @@
-"""Offline routing signals plus Chinese intent rules for Tolunce-1."""
+"""Offline routing signals plus Chinese intent rules for Selkimi."""
 import json
 import re
 import shutil

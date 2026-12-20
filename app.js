@@ -5,12 +5,9 @@ const key=location.hash.slice(1)||sessionStorage.keyDesk
 sessionStorage.keyDesk=key
 history.replaceState(null,'','/')
 let reload
-try{reload=JSON.parse(sessionStorage.getItem('tolunce-reload-draft')||'null')}catch{}
+try{reload=JSON.parse(sessionStorage.getItem('Selkimi-reload-draft')||sessionStorage.getItem('tolunce-reload-draft')||'null')}catch{}
 const editor=$('msg'),dialog=$('dialog'),scrollBox=$('scroll'),drafts=new Map(Object.entries(reload?.draft||{})),sending=new Set()
 let id=reload?.id||sessionStorage.activeGroup||'', t, data, seq=0, timer, toastTimer, composing=false, lastFeed='', oldRevision=''
-const settingLabel=x=>x==='auto'?'自动':(EFFORT_LABEL[x]||x)
-const uiLang='zh',confirmAction=async(a,b)=>confirm(a+'？\n'+b)
-let wfList=[],wfDraft=null,wfSel=null,wfTab='advanced',wfNotice='',wfBusy=false,wfNatural=''
 async function api(op,o={}){
  const r=await fetch('/api',{method:'POST',headers:{'X-Desk':key,'Content-Type':'application/json'},body:JSON.stringify({op,id,...o})})
  if(r.status===403)throw Error('请从桌面快捷方式重新打开')
@@ -18,16 +15,18 @@ async function api(op,o={}){
  return j.result
 }
 function note(msg){
+ if(dialog.open){$('warning').textContent=msg;return}
  clearTimeout(toastTimer);$('toast').textContent=msg;$('toast').hidden=false
  toastTimer=setTimeout(()=>$('toast').hidden=true,4400)
 }
 function error(e){if(dialog.open)$('warning').textContent=e.message||e;else note(e.message||String(e))}
 function modal(title,html){
- dialog.classList.remove('wfDialog');$('head').textContent=title;$('warning').textContent=''
- $('modal').innerHTML=html;if(!dialog.open)dialog.showModal();$('modal').scrollTop=0
+ dismiss();dialog.classList.remove('wfDialog');$('close').disabled=false;$('head').textContent=title;$('warning').textContent=''
+ $('toast').hidden=true;$('modal').innerHTML=html;if(!dialog.open)dialog.showModal();$('modal').scrollTop=0
 }
 $('close').onclick=()=>dialog.close()
 dialog.onclose=()=>editor.focus()
+dialog.oncancel=e=>{if(dialog.classList.contains('wfDialog')&&wfBusy)e.preventDefault()}
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-a]')
  if(b?.dataset.a==='lhInfo')api('longHorizonInfo',{run:b.dataset.v}).then(openLhArchive).catch(error)
@@ -55,60 +54,184 @@ function eventView(e,i){
  const desc=edit?state+' · '+e.path+'　新增 '+e.added+' 行，删除 '+e.removed+' 行':e.summary||brief(raw)
  return fold('e'+i,(e.title||'操作记录')+' · '+state,raw,desc,e.status==='error'?'warn':'')
 }
-function badge(x){return '<i class="avatar '+(x==='DS'?'blue':x==='我'?'me':'')+'">'+esc(x.includes(':')?x.split(':')[0].slice(0,2).toUpperCase():x.slice(0,3))+'</i>'}
+// Message text is never interpreted as HTML. Render a small, escaped Markdown subset.
+function richText(raw){
+ const inline=s=>esc(s).replace(/`([^`\n]+)`/g,'<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g,'<strong>$1</strong>')
+ const chunks=raw.split(/^```[^\n]*\n?/gm)
+ return chunks.map((s,i)=>{
+  if(i%2)return '<pre>'+esc(s)+'</pre>'
+  return s.replace(/\n$/,'').split('\n').map(line=>{
+   if(/^#{1,6} /.test(line))return '<b class="heading">'+inline(line.replace(/^#+ +/,''))+'</b>'
+   if(/^\s*[-*] /.test(line))return '<div class="bullet">'+inline(line.replace(/^\s*[-*] /,''))+'</div>'
+   if(/^\[(PASS|REVISE)\]$/.test(line))return '<b class="verdict">'+(line==='[PASS]'?'已通过':'需修改')+'</b>'
+   return '<div>'+inline(line||'\u00a0')+'</div>'
+  }).join('')
+ }).join('')
+}
 function messageView(m,i){
- const text=m.text||'', who=m.who||'成员'
+ const text=m.text||'', who=m.who||'成员', mine=who==='我'
  const tool=/<<\s*TOOL_CALL|<tool_call>|[|｜]DSML/i.test(text)
- const tech=/```|^diff --git|^@@ |^\s*[{[]["\n]|^\s*(?:Get-ChildItem|powershell|Write-Output|Traceback|PS [A-Z]:)/mi.test(text)
- const long=tool||tech||text.length>350||text.split('\n').length>7||m.superseded
- const label=tool?'工具请求':m.superseded?'已中断的回复':m.phase==='plan'?'任务分工':tech?'代码与详情':who==='我'?'完整要求':'完整回复'
- const desc=tool?toolBrief(text):m.superseded?'本次回复已中断，不再用于后续协作。':brief(text)
- const time=new Date(1000*m.at).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})
- const meta=[m.persona?.replace(/^(①|②|③) (GPT|DS) /,'$1 '),m.model!==who?m.model:'',m.effort,m.steer?'插嘴 · '+m.delivery:'',m.superseded?'已中断':m.partial?(t.running?'处理中':'未完成'):'',time].filter(Boolean)
- return '<article class="'+(who==='我'?'mine':'')+'"><div class="by">'+badge(who)+'<b>'+esc(who)+'</b><small>'+esc(meta.join('　'))+'</small></div>'+
- (long?fold('m'+i,label,text,desc):'<div class="plain"><div>'+esc(text||(m.partial?'正在处理…':'')).replace(/\n?\[(PASS|REVISE)\]$/,(s,a)=>a==='PASS'?'　✓ 已通过':'　需修改')+'</div><button class="copy">复制</button></div>')+'</article>'
+ const time=m.at?new Date(1000*m.at).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}):''
+ const meta=[m.persona?.replace(/^[①-⑳] (GPT|DS) /,''),m.model!==who?m.model:'',m.effort,m.steer?'补充 · '+m.delivery:'',m.superseded?'已中断':m.partial?(t.running?'处理中':'未完成'):'',time].filter(Boolean)
+ const folded=tool||m.superseded
+ const content=folded?fold('m'+i,tool?'工具请求':'已中断的回复',text,tool?toolBrief(text):brief(text)):
+   '<div class="prose">'+(mine?esc(text):richText(text||(m.partial?'正在处理…':'')))+'</div>'
+ return '<article class="'+(mine?'mine':'')+'"><div class="by">'+(mine?'':badge(who))+'<b>'+esc(modelName(who))+'</b><small>'+esc(meta.join(' · '))+'</small>'+
+ '<button class="icon copy" data-copy="'+i+'" title="复制消息" aria-label="复制消息">'+icon('copy')+'</button></div>'+content+'</article>'
 }
 function feed(){
- const sig=JSON.stringify([id,t.running,t.messages,t.events,t.contextStart,t.error])
+ const sig=JSON.stringify([id,activity,t.running,t.status,t.messages,t.events,t.contextStart,t.error])
  if(lastFeed===sig)return
- const changed=$('feed').dataset.id!==id
+ const box=$('feed'), changed=box.dataset.id!==id
  const end=changed||scrollBox.scrollHeight-scrollBox.scrollTop-scrollBox.clientHeight<90
- const opened=new Map(changed?[]:[...$('feed').querySelectorAll('details[open]')].map(el=>[el.dataset.key,el.querySelector('pre').scrollTop]))
- const list=t.messages.map((m,i)=>[m.at,messageView(m,i)]).concat(t.events.map((e,i)=>[e.at,eventView(e,i)]))
- if(t.contextStart)list.push([(t.messages[t.contextStart]?.at||Date.now()/1000)-.001,'<div class="boundary">上方消息只作留档 · 不发送给群成员</div>'])
- const html=list.sort((a,b)=>a[0]-b[0]).map(x=>x[1]).join('')
- $('feed').innerHTML=html||'<div class="empty"><img src="/icon.ico"><h2>开始群聊</h2><p>发给全群，由第一位成员拆解需求、安排分工。</p><button data-do="flow">查看工作流</button><button data-do="project">选择项目</button></div>'
- if(t.error&&!t.running)$('feed').insertAdjacentHTML('beforeend','<p class="error">'+esc(t.error)+'</p>')
- $('feed').dataset.id=id; lastFeed=sig
- for(const el of $('feed').querySelectorAll('details'))if(opened.has(el.dataset.key)){el.open=true;el.querySelector('pre').scrollTop=opened.get(el.dataset.key)}
+ const opened=new Map(changed?[]:[...box.querySelectorAll('details[open]')].map(el=>[el.dataset.key,el.querySelector('pre').scrollTop]))
+ const list=activity?t.events.map((e,i)=>[e.at,eventView(e,i)]):t.messages.map((m,i)=>[m.at,messageView(m,i)])
+ if(!activity){
+  t.events.forEach((e,i)=>{if(e.type==='edit'||e.status==='error'||e.status==='warn')list.push([e.at,eventView(e,i)])})
+  if(t.contextStart)list.push([(t.messages[t.contextStart]?.at||Date.now()/1000)-.001,'<div class="boundary">上方消息仅留档，群成员不会收到</div>'])
+ }
+ box.innerHTML=(activity?'<h2>运行记录</h2>':'')+list.sort((a,b)=>a[0]-b[0]).map(x=>x[1]).join('')
+ if(activity&&!list.length)box.insertAdjacentHTML('beforeend','<p class="muted">还没有运行记录。群成员的工具调用和文件改动会显示在这里。</p>')
+ if(t.error&&!t.running)box.insertAdjacentHTML('beforeend','<p class="error">'+esc(t.error)+'</p>')
+ if(t.running&&!activity&&!t.messages.some(m=>m.partial))box.insertAdjacentHTML('beforeend','<div class="working"><i class="signal"></i>'+esc(t.status)+'</div>')
+ box.dataset.id=id; lastFeed=sig
+ for(const el of box.querySelectorAll('details'))if(opened.has(el.dataset.key)){el.open=true;el.querySelector('pre').scrollTop=opened.get(el.dataset.key)}
  if(end)scrollBox.scrollTop=scrollBox.scrollHeight
 }
 function setHTML(el,s){if(el.cache!==s){el.innerHTML=s;el.cache=s}}
+
+// Room navigation and keyboard actions
+const shell=document.body, inspector=document.querySelector('aside')
+const compact=matchMedia('(max-width: 780px)')
+const overlay=matchMedia('(max-width: 1120px)')
+let activity=false
+function panes(){
+ const navOpen=compact.matches?shell.classList.contains('mobileNav'):!shell.classList.contains('collapsed')
+ $('veil').hidden=!(compact.matches&&navOpen||overlay.matches&&!inspector.hidden)
+ $('info').setAttribute('aria-expanded',String(!inspector.hidden))
+}
+function showInfo(show){
+ shell.classList.remove('mobileNav')
+ inspector.hidden=!show
+ panes()
+}
+$('info').onclick=()=>showInfo(inspector.hidden)
+$('hide').onclick=()=>showInfo(false)
+$('collapse').onclick=()=>{shell.classList.remove('mobileNav');if(!compact.matches)shell.classList.add('collapsed');panes()}
+$('expand').onclick=()=>{showInfo(false);shell.classList.remove('collapsed');if(compact.matches)shell.classList.add('mobileNav');panes()}
+function dismiss(){
+ shell.classList.remove('mobileNav')
+ if(overlay.matches)showInfo(false)
+ panes()
+}
+$('veil').onclick=dismiss
+compact.onchange=dismiss
+overlay.onchange=dismiss
+$('keys').onclick=()=>modal('快捷键','<div class="shortcuts">'+[
+ ['搜索群聊','Ctrl K'],['新建群聊','Ctrl I'],['发送消息或补充要求','Enter'],['换行','Shift Enter'],['关闭窗口或侧栏','Esc']
+].map(([name,key])=>'<div class="row">'+name+'<kbd>'+key+'</kbd></div>').join('')+'</div>')
+document.addEventListener('keydown',e=>{
+ if(dialog.open||e.isComposing)return
+ if(e.key==='Escape'){showInfo(false);if(activity)$('activity').click()}
+ if(!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey)return
+ const btn={i:'new',k:'find'}[e.key.toLowerCase()]
+ if(btn&&t){e.preventDefault();$(btn).click()}
+})
+function groupName(x){return x.title==='新任务'?'新群聊':x.title}
+function roomList(items,dates=false){
+ return items.map(x=>'<button class="room '+(x.id===id?'active':'')+'" data-id="'+esc(x.id)+'" title="'+esc(x.title)+'">'+
+ icon('chat')+'<span>'+esc(groupName(x))+'</span>'+(dates?'<small>'+new Date(x.time*1000).toLocaleDateString('zh-CN')+'</small>':x.status==='进行中'?'<i class="signal"></i>':'')+'</button>').join('')
+}
+$('find').onclick=()=>{
+ modal('搜索群聊','<input id="query" type="search" placeholder="输入群聊名称" aria-label="群聊名称"><div id="results"></div>')
+ const q=$('query')
+ q.oninput=()=>{
+  const list=data.tasks.filter(x=>groupName(x).toLowerCase().includes(q.value.trim().toLowerCase()))
+  $('results').innerHTML=roomList(list,true)||'<p class="muted">找不到相符的群聊</p>'
+ }
+ q.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('results').querySelector('button')?.click()}
+ q.oninput();q.focus()
+}
+$('title').onclick=()=>{
+ modal('修改群名','<form id="renameForm"><input id="rename" aria-label="群名" maxlength="70"><div class="saveRow"><button class="primary">保存</button></div></form>')
+ $('rename').value=groupName(t);$('rename').select()
+ $('renameForm').onsubmit=async e=>{
+  e.preventDefault()
+  const title=$('rename').value.trim()
+  if(!title)return $('rename').focus()
+  try{await api('rename',{title});dialog.close();await sync()}catch(e){error(e)}
+ }
+}
+$('activity').onclick=()=>{
+ if(!t)return
+ activity=!activity;render()
+ scrollBox.scrollTop=scrollBox.scrollHeight
+}
+function jumpState(){
+ $('bottom').hidden=activity||scrollBox.scrollHeight-scrollBox.scrollTop-scrollBox.clientHeight<180
+}
+$('bottom').onclick=()=>scrollBox.scrollTop=scrollBox.scrollHeight
+scrollBox.onscroll=jumpState
+
+function modelName(role){
+ return role==='DS'?'DeepSeek':data.models.find(m=>m.id===role)?.label||role
+}
+function roleLabel(n){
+ return (n.title||'').replace(/^[①-⑳]\s*/,'').replace(/^(GPT|DS)\s+/,'').replace(/^[a-z-]+ · /,'')
+}
+function badge(x){
+ const letter=x==='DS'?'D':x==='GPT'?'G':x.slice(0,1).toUpperCase()
+ return '<i class="avatar '+(x==='DS'?'blue':x==='GPT'?'pine':'')+'">'+esc(letter)+'</i>'
+}
+function roster(members){
+ return members.map(n=>'<div class="member">'+badge(n.role)+'<span><b>'+esc(modelName(n.role))+'</b><small>'+esc(roleLabel(n))+'</small></span></div>').join('')
+}
+function route(members){
+ const list=members.slice(0,3)
+ return '<button class="routeLine" data-do="flow" title="查看和调整工作流">'+
+ '<span class="routeTitle">'+esc(t.groupFlow.name)+icon('down')+'</span><span class="chain">'+
+ list.map(n=>'<span title="'+esc(modelName(n.role)+' · '+roleLabel(n))+'">'+badge(n.role)+'<em>'+esc(roleLabel(n))+'</em></span>').join(icon('arrow'))+
+ (members.length>3?'<small>+'+(members.length-3)+'</small>':'')+'</span></button>'
+}
 function render(){
- $('title').textContent=t.title==='新任务'?'新群聊':t.title
- $('status').textContent=t.status
- $('project').textContent=t.project?t.project.split(/[\\/]/).pop()+' · '+(t.allowEdits?'可修改':'只读'):'选择项目'
- $('project').title=t.project||''
- setHTML($('groups'),data.tasks.map(x=>'<button class="'+(x.id===id?'active':'')+'" data-id="'+esc(x.id)+'" title="'+esc(x.title)+'">'+esc(x.title)+'</button>').join(''))
- const w=t.groupFlow
- const members=w.nodes.filter(x=>x.type==='agent')
- const settings='<h4>工作流<button data-do="flow">编辑</button></h4><b>'+esc(w.name)+'</b>'+
- members.map(x=>'<div class="member">'+badge(x.role)+'<span>'+esc(x.role)+' <small>'+esc(x.title.replace(/GPT |DS /g,''))+'</small></span></div>').join('')+
- '<h4>群项目<button data-do="project">设置</button></h4><div class="path">'+esc(t.project||'未绑定 · 不能访问项目文件')+'</div>'+
+ const w=t.groupFlow,members=w.nodes.filter(x=>x.type==='agent')
+ const home=!activity&&!t.messages.length&&!t.events.length&&!t.error&&!t.running
+ shell.classList.toggle('home',home)
+ shell.classList.toggle('busy',t.running)
+ shell.classList.toggle('logs',activity)
+ shell.classList.remove('offline')
+ $('local').textContent='本地服务已连接'
+ $('room').textContent=groupName(t)
+ $('status').textContent=home?'':t.status
+ $('status').title=t.error||''
+ $('activity').setAttribute('aria-pressed',String(activity))
+ $('activity').querySelector('span').textContent=activity?'返回对话':'运行记录'+(t.events.length?' · '+t.events.length:'')
+ $('date').textContent=new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'}).replace('星期','　星期')
+ $('greeting').textContent=groupName(t)==='新群聊'?'发起协作':groupName(t)
+ $('pathLabel').textContent=t.project?t.project.split(/[\\/]/).pop()+' · '+(t.allowEdits?'可修改':'只读'):'选择项目'
+ $('project').title=t.project||'选择项目'
+ $('skillLabel').textContent='技能'+(t.skills.length?' · '+t.skills.length:'')
+ $('flowLabel').textContent=w.name
+ setHTML($('groups'),roomList(data.tasks))
+ setHTML($('route'),route(members))
+ const tasks=(t.assignments||[]).map(x=>'<div class="task"><small>'+esc(x.member+' · '+x.status)+'</small><div>'+esc(x.task)+'</div><small>验收 · '+esc(x.accept)+'</small></div>').join('')
+ const settings=(tasks?'<h4>任务分工</h4>'+tasks:'')+longHorizonHTML(t)+
+ '<h4>工作流<button data-do="flow">编辑</button></h4><b>'+esc(w.name)+'</b>'+roster(members)+
+ '<h4>项目<button data-do="project">设置</button></h4><div class="path">'+esc(t.project||'尚未选择项目')+'</div>'+
  (t.legacyProject?'<p>旧项目需要重新选择</p>':'')+
  '<h4>共享技能<button data-do="skills">管理</button></h4><p>'+esc(t.allSkills?'全库可用 · '+data.skillCount+' 项':'仅已选的 '+t.skills.length+' 项')+'</p>'+
- [...t.skillNames,...(t.autoSkills||[]).map(x=>'匹配 · '+x.name)].map(x=>'<span class="chip">'+esc(x)+'</span>').join('')+
- ((t.assignments||[]).length?'<h4>任务分工</h4>'+t.assignments.map(x=>'<div class="task"><small>'+esc(x.member+' · '+x.status)+'</small><div>'+esc(x.task)+'</div><small>验收 · '+esc(x.accept)+'</small></div>').join(''):'')
- setHTML($('settings'),settings+longHorizonHTML(t))
- if(t.error&&!t.running)$('status').title=t.error
- else $('status').title=''
+ [...t.skillNames,...(t.autoSkills||[]).map(x=>'匹配 · '+x.name)].map(x=>'<span class="chip">'+esc(x)+'</span>').join('')
+ setHTML($('settings'),settings)
  editor.maxLength=t.running?20000:40000
- $('send').textContent=t.running?'插嘴 ↑':'发送 ↑'
+ $('send').title=t.running?'发送补充要求':'发送'
+ $('send').setAttribute('aria-label',$('send').title)
  $('stop').hidden=!t.running
- $('hint').textContent=t.running?'插话会更新当前步骤':'Shift + Enter 换行'
- editor.placeholder=t.running?'补充要求，或纠正当前方向…':'发消息给全群'
+ $('hint').textContent=t.running?'补充将更新当前步骤':'Shift + Enter 换行'
+ editor.placeholder=t.running?'补充要求，或纠正当前方向…':home?'描述任务，或粘贴要处理的内容…':'发消息给全群…'
  feed()
+ jumpState()
 }
+
 async function sync(){
  clearTimeout(timer)
  const s=++seq
@@ -117,20 +240,24 @@ async function sync(){
   if(s!==seq)return
   if(!x.groupVersion)throw Error('正在切换协作服务…')
   if(oldRevision&&x.uiRevision!==oldRevision&&!dialog.open&&sending.size===0){
-   sessionStorage.setItem('tolunce-reload-draft',JSON.stringify({id,msg:editor.value,draft:Object.fromEntries(drafts)}));location.reload();return
+   location.reload();return
   }
   oldRevision=x.uiRevision;data=x
   const change=t?.id!==x.current.id
   t=x.current;id=t.id;sessionStorage.activeGroup=id
   if(change){
    editor.value=(reload?.id===id?reload.msg:drafts.get(id))??''
-   reload=null;sessionStorage.removeItem('tolunce-reload-draft');resize();editor.focus()
+   reload=null;activity=false;sessionStorage.removeItem('Selkimi-reload-draft');sessionStorage.removeItem('tolunce-reload-draft');resize();editor.focus()
   }
   render()
- }catch(e){$('status').textContent=e.message;console.error(e)}
+ }catch(e){shell.classList.add('offline');$('local').textContent='服务未连接';$('status').textContent=e.message;console.error(e)}
  finally{if(s===seq)timer=setTimeout(sync,t?.running?620:2200)}
 }
-function resize(){editor.style.height='auto';editor.style.height=Math.min(205,Math.max(62,editor.scrollHeight))+'px';drafts.set(id,editor.value)}
+// Each group owns its draft. Restore the right one after a page refresh too.
+window.addEventListener('pagehide',()=>{
+ if(t)sessionStorage.setItem('Selkimi-reload-draft',JSON.stringify({id:t.id,msg:editor.value,draft:Object.fromEntries(drafts)}))
+})
+function resize(){editor.style.height='auto';editor.style.height=Math.min(205,Math.max(66,editor.scrollHeight))+'px';drafts.set(id,editor.value)}
 editor.oninput=resize
 editor.oncompositionstart=()=>composing=true
 editor.oncompositionend=()=>composing=false
@@ -139,7 +266,7 @@ async function send(){
  if(!t||t.id!==id||composing||sending.has(id))return
  const text=editor.value,g=id
  if(!text.trim())return editor.focus()
- sending.add(g);editor.value='';resize();editor.focus()
+ activity=false;sending.add(g);editor.value='';resize();editor.focus()
  try{
   await api(t.running?'steer':'send',{id:g,text,turn:t.turn,groupVersion:2})
   if(id===g){scrollBox.scrollTop=scrollBox.scrollHeight;await sync()}
@@ -153,21 +280,22 @@ async function send(){
 $('send').onmousedown=e=>e.preventDefault()
 $('send').onclick=send
 $('stop').onclick=()=>api('stop',{turn:t.turn}).then(sync).catch(error)
-$('new').onclick=async()=>{try{id=await api('new');await sync()}catch(e){error(e)}}
-$('title').onclick=async()=>{const title=prompt('群名',t.title);if(title?.trim())await api('rename',{title}).then(sync).catch(error)}
-$('info').onclick=()=>document.body.classList.toggle('toggle')
-$('hide').onclick=$('info').onclick
-
-
+$('new').onclick=async()=>{
+ if($('new').disabled)return
+ $('new').disabled=true
+ try{dismiss();id=await api('new');await sync()}catch(e){error(e)}
+ finally{$('new').disabled=false}
+}
 const LH_STATUS={running:'运行中',completed:'已完成',paused:'已暂停',needs_revision:'需修改',stopped:'已停止',error:'异常'}
 const LH_LEDGER={verified:'通过',rejected:'未通过',paused:'暂停'}
 function longHorizonHTML(x){
  const l=x.longHorizon
  if(!l||!l.runId)return ''
  const st=LH_STATUS[l.status]||l.status||''
- const stats='第 '+esc(l.round||1)+' 轮 · 压缩 '+esc(l.compressionCycles||0)+' 次 · 账本 '+esc(l.ledgerEntries||0)+' 条 · 记忆命中 '+esc(l.memoryHits||0)+' 次'
- const budget='交接包 '+esc(l.lastContextChars||0)+' / '+esc(l.contextBudget||0)+' 字符 · 实际请求 '+esc(l.lastRequestChars||0)+' 字 · 原始产出 '+esc(l.outputs||0)+' 份'
- return '<div class="proposal lhInfo"><b>长程上下文 · '+esc(st)+'</b><p>'+stats+'</p><p>'+budget+'</p><div class="row"><button data-a="lhInfo" data-v="'+esc(l.runId)+'">查看长程档案</button><button data-a="lhOpen" data-v="'+esc(l.runId)+'">打开档案目录</button></div></div>'
+ const stats=[['当前轮次',l.round||1],['上下文压缩',(l.compressionCycles||0)+' 次'],['验收记录',(l.ledgerEntries||0)+' 条'],['记忆命中',(l.memoryHits||0)+' 次'],['原始产出',(l.outputs||0)+' 份'],['请求长度',(l.lastRequestChars||0)+' 字']]
+ const rows=stats.map(([label,v])=>'<div><dt>'+label+'</dt><dd>'+esc(v)+'</dd></div>').join('')
+ const budget='交接包 '+esc(l.lastContextChars||0)+' / '+esc(l.contextBudget||0)+' 字符'
+ return '<div class="proposal lhInfo"><b>长程上下文 · '+esc(st)+'</b><dl>'+rows+'</dl><p>'+budget+'</p><div class="row"><button data-a="lhInfo" data-v="'+esc(l.runId)+'">查看长程档案</button><button data-a="lhOpen" data-v="'+esc(l.runId)+'">打开档案目录</button></div></div>'
 }
 function openLhArchive(d){
  const s=d.summary||{},st=LH_STATUS[s.status]||s.status||''
@@ -176,7 +304,7 @@ function openLhArchive(d){
  const workers=(d.workers||[]).slice().reverse().map(w=>'<li><code>'+esc(w.file)+'</code> <small>R'+esc(w.round||0)+' · '+esc(w.node||'')+' · '+esc(w.role||'')+' · '+esc(w.chars||0)+' 字符 · '+(w.receiptValid?'有交接回执':'无结构化回执')+'</small></li>').join('')||'<li class="muted">尚无产出</li>'
  const memory=(d.memory||[]).map(m=>'<li><span class="chip">'+esc(m.kind||'fact')+'</span> '+esc(m.text||'')+' <small>'+esc(m.evidence||m.runId||'')+'</small></li>').join('')||'<li class="muted">暂无有效长期记忆</li>'
  const html='<div class="lhArchive"><div class="lhStats"><span class="chip">'+esc(st)+'</span><span>第 '+esc(s.round||1)+' 轮</span><span>压缩 '+esc(s.compressionCycles||0)+' 次</span><span>待压缩 '+esc(s.pendingChars||0)+' 字符</span><span>账本 '+esc(s.ledgerEntries||0)+' 条</span><span>上下文 '+esc(s.lastContextChars||0)+' / '+esc(s.contextBudget||0)+' 字符</span><button data-a="lhOpen" data-v="'+esc(d.runId||'')+'">打开档案目录</button></div>'+
- '<details open><summary>锚定交接摘要 · handoff.md</summary><pre>'+esc(d.handoff||'')+'</pre></details>'+
+ '<details open><summary>交接摘要 · handoff.md</summary><div class="prose">'+richText(d.handoff||'')+'</div></details>'+
  '<details><summary>任务契约 · brief.md</summary><pre>'+esc(d.brief||'')+'</pre></details>'+
  '<details><summary>验收账本 · ledger.jsonl（'+esc((d.ledger||[]).length)+'）</summary>'+ledger+'</details>'+
  '<details><summary>本机改动索引 · artifacts.json（'+esc((d.artifacts||[]).length)+'）</summary><ul>'+artifacts+'</ul></details>'+
@@ -188,7 +316,7 @@ function openLhArchive(d){
 
 async function projectDialog(){
  let path=t.project
- modal('群项目','<p>只允许读取所选项目里的文本文件。切换目录后，旧消息留在群里，不再发给成员。</p>'+
+ modal('项目与权限','<p>只允许读取所选项目里的文本文件。切换目录后，旧消息留在群里，不再发给成员。</p>'+
  (t.legacyProject?'<p>原目录 · '+esc(t.legacyProject)+'</p>':'')+
  '<div class="path" id="chosen"></div><div class="row"><button id="choose">选择文件夹</button><button id="unbind">解除绑定</button></div><label class="switch"><input type="checkbox" id="edit">允许修改 · 其他模型复核通过后写入并备份</label><div class="saveRow"><button class="primary" id="bind">确定</button></div>')
  function show(edit){$('chosen').textContent=path||'未选择项目';$('edit').checked=!!edit;$('edit').disabled=!path}
@@ -204,7 +332,7 @@ async function skills(){
  function paint(){
   const q=$('search').value.toLowerCase()
   const rows=records.filter(x=>(x.name+' '+x.desc).toLowerCase().includes(q)).sort((a,b)=>Number(chosen.has(b.id))-Number(chosen.has(a.id)))
-  $('skillList').innerHTML=rows.slice(0,limit).map(x=>'<section><label><input type="checkbox" data-sid="'+esc(x.id)+'" '+(chosen.has(x.id)?'checked':'')+'>'+esc(x.name)+'</label> <small>'+esc(x.source)+'</small><details data-view="'+esc(x.id)+'"><summary>'+esc((x.desc||'查看说明').slice(0,125))+'</summary><pre></pre></details></section>').join('')+
+  $('skillList').innerHTML=rows.length===0?'<p>没有找到匹配的技能</p>':rows.slice(0,limit).map(x=>'<section><label><input type="checkbox" data-sid="'+esc(x.id)+'" '+(chosen.has(x.id)?'checked':'')+'>'+esc(x.name)+'</label> <small>'+esc(x.source)+'</small><details data-view="'+esc(x.id)+'"><summary>'+esc((x.desc||'查看说明').slice(0,125))+'</summary><pre></pre></details></section>').join('')+
  (limit<rows.length?'<button id="more">显示更多</button>':'')
   if($('more'))$('more').onclick=()=>{limit+=65;paint()}
   $('count').textContent='已选 '+chosen.size+' 项　找到 '+rows.length+' 项'
@@ -223,8 +351,8 @@ $('apis').onclick=openApiModels
 document.addEventListener('click',e=>{
  const b=e.target.closest('button')
  if(!b)return
- if(b.dataset.id){id=b.dataset.id;sync()}
- if(b.classList.contains('copy'))navigator.clipboard.writeText(b.previousElementSibling.textContent).then(()=>note('已复制')).catch(error)
+ if(b.dataset.id){if(dialog.open)dialog.close();dismiss();activity=false;id=b.dataset.id;sync()}
+ if(b.classList.contains('copy'))navigator.clipboard.writeText(b.dataset.copy!==undefined?t.messages[b.dataset.copy].text:b.previousElementSibling.textContent).then(()=>note('已复制')).catch(error)
  if(b.dataset.do==='skills')$('library').click()
  if(b.dataset.do==='project')projectDialog()
  if(b.dataset.do==='flow')openWorkflows()
@@ -244,7 +372,13 @@ async function openApiModels(){
   html+='<section class="apiProvider" data-api="'+esc(p.id)+'"><h4>'+esc(p.label)+'</h4>'+'<label class="modelField"><span>API Key</span><input id="'+k+'" type="password" autocomplete="off" placeholder="'+(p.hasKey?'已保存，留空不改':'输入 API Key')+'"></label>'+'<label class="modelField"><span>Base URL</span><input id="'+b+'" type="text" value="'+esc(p.baseUrl)+'" placeholder="'+esc(p.defaultBaseUrl)+'"></label>'+'<label class="modelField"><span>模型名称</span><textarea id="'+m+'" rows="2" placeholder="每行一个，或用逗号分隔">'+esc(p.modelsText)+'</textarea></label>'+(p.hasKey?'<label><input type="checkbox" id="'+c+'"> 清除已保存的密钥</label>':'')+'</section>'
  }
  html+='<div class="row saveRow"><button class="primary" id="saveApis">保存配置</button></div>'
- modal('API 模型设置',html)
+ modal('模型服务','<div class="providerTabs">'+data.providers.map(p=>'<button data-provider="'+esc(p.id)+'">'+esc(p.label.split('（')[0])+'</button>').join('')+'</div>'+html)
+ const tabs=[...document.querySelectorAll('[data-provider]')]
+ for(const tab of tabs)tab.onclick=()=>{
+  for(const btn of tabs)btn.setAttribute('aria-pressed',String(btn===tab))
+  for(const panel of document.querySelectorAll('[data-api]'))panel.hidden=panel.dataset.api!==tab.dataset.provider
+ }
+ tabs[0]?.click()
  $('saveApis').onclick=async e=>{
   e.target.disabled=true
   try{
@@ -255,199 +389,5 @@ async function openApiModels(){
 }
 
 
-let wfDS
-const WF_KIND_LABEL={agent:'成员',gate:'复核判断',parallel:'并行审查',end:'结束'}
-const WF_GPT_EFFORTS=['auto','low','medium','high','xhigh','max','ultra','persistent']
-const WF_DS_EFFORTS=['auto','off','low','high','max']
-function wfClone(x){return JSON.parse(JSON.stringify(x))}
-function wfFresh(){return {id:'',name:'新工作流',description:'',tier:'advanced',start:'n1',max_rounds:3,max_steps:18,longHorizon:false,nodes:[
- {id:'n1',type:'agent',title:'① 规划',role:'GPT',effort:'high',prompt:'根据用户任务制定简洁的执行计划与验收标准；只做规划，不执行。',x:20,y:50},
- {id:'n2',type:'agent',title:'② 执行',role:'DS',effort:'auto',prompt:'按照上游计划完成用户任务，交付可核对的成果；材料不足时说明缺口，不编造事实。',x:260,y:50}],
- edges:[{from:'n1',to:'n2',when:'always'}]}}
-function wfNextId(prefix){let i=1;while(wfDraft.nodes.some(n=>n.id===prefix+i))i++;return prefix+i}
-function wfNodeName(wid){let n=(wfDraft?.nodes||[]).find(n=>n.id===wid);return n?(n.title||n.id):wid}
-function wfEffortOptions(role,value){const list=role==='GPT'?WF_GPT_EFFORTS:role==='DS'?WF_DS_EFFORTS:['auto'];const v=list.includes(value)?value:'auto';return list.map(x=>'<option value="'+x+'"'+(x===v?' selected':'')+'>'+esc(EFFORT_LABEL[x]||x)+'</option>').join('')}
-function wfEdgeMarkup(){
- let html='<defs><marker id="wfArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>'
- for(const e of (wfDraft?.edges||[])){
-  const a=wfDraft.nodes.find(n=>n.id===e.from),b=wfDraft.nodes.find(n=>n.id===e.to);if(!a||!b)continue
-  const ax=Number(a.x||0),ay=Number(a.y||0),bx=Number(b.x||0),by=Number(b.y||0)
-  let p='',mx=0,my=0
-  if(bx+176<=ax+4){ // target is to the left (review loop / pass edge): enter it from the right
-   const x1=ax,y1=ay+31,x2=bx+176,y2=by+31,dx=Math.max(24,(x1-x2)/2)
-   p='M '+x1+' '+y1+' C '+(x1-dx)+' '+y1+' '+(x2+dx)+' '+y2+' '+x2+' '+y2;mx=(x1+x2)/2;my=(y1+y2)/2-6
-  }else if(Math.abs(bx-ax)<30&&Math.abs(by-ay)>70){ // vertical movement: exit bottom, enter top
-   const x1=ax+88,y1=ay+62,x2=bx+88,y2=by,dy=Math.max(24,Math.abs(y2-y1)/2)
-   p='M '+x1+' '+y1+' C '+x1+' '+(y1+dy)+' '+x2+' '+(y2-dy)+' '+x2+' '+y2;mx=x1+8;my=(y1+y2)/2
-  }else{ // normal left-to-right edge
-   const x1=ax+176,y1=ay+31,x2=bx,y2=by+31,dx=Math.max(24,Math.abs(x2-x1)/2)
-   p='M '+x1+' '+y1+' C '+(x1+dx)+' '+y1+' '+(x2-dx)+' '+y2+' '+x2+' '+y2;mx=(x1+x2)/2;my=(y1+y2)/2-6
-  }
-  const cls=e.when==='pass'?'pass':e.when==='fail'?'fail':'always'
-  html+='<path class="wfEdge '+cls+'" d="'+p+'" marker-end="url(#wfArrow)"/>'
-  if(e.when&&e.when!=='always')html+='<text class="wfEdgeText '+cls+'" x="'+mx+'" y="'+my+'">'+(e.when==='pass'?'PASS':'需修改')+'</text>'
- }
- return html
-}
-function drawWfEdges(){const svg=$('wfEdges');if(svg)svg.innerHTML=wfEdgeMarkup()}
-function wfInspectorHTML(){
- const n=(wfDraft.nodes||[]).find(x=>x.id===wfSel)
- if(!n)return '<div class="wfInspector"><p class="muted">选择节点后可编辑。</p></div>'
- let h='<div class="wfInspector"><div class="row"><b>节点配置</b><span class="chip">'+esc(WF_KIND_LABEL[n.type]||n.type)+'</span></div>'
- h+='<label>标题<input data-wf-field="title" value="'+esc(n.title||n.id)+'"></label>'
- if(n.type==='agent'){
-  h+='<label>模型<select data-wf-field="role">'+roleOptions(n.role)+'</select></label>'
-  h+='<label>思考深度<select data-wf-field="effort">'+wfEffortOptions(n.role||'DS',n.effort||'auto')+'</select></label>'
-  const troles=[['','通用'],['team-lead','team-lead · 计划/拆分/总复核'],['implementer','implementer · 独立子任务实现'],['reviewer','reviewer · 只读审查'],['debugger','debugger · 只读诊断']]
-  h+='<label>团队角色<select data-wf-field="teamRole">'+troles.map(([v,t])=>'<option value="'+v+'"'+((n.teamRole||'')===v?' selected':'')+'>'+t+'</option>').join('')+'</select></label>'
-  const owns=Array.isArray(n.owns)?n.owns.join(', '):(n.owns||'')
-  h+='<label>文件所有权（只可修改这些路径）<input data-wf-field="owns" value="'+esc(owns)+'" placeholder="如 src/a.py, tests/**"></label>'
-  h+='<small class="muted">只有 implementer 可在 owns 范围写入；其他团队角色只读。第一位拆分需求，最后一位汇总复核。</small>'
- }else if(n.type==='gate'){
-  h+='<p class="muted">根据上一步末行的 <b>[PASS]</b> 或 <b>[REVISE]</b> 选择下一步。</p>'
- }else if(n.type==='parallel'){
-  h+='<p class="muted">并行审查：这些 reviewer 分支同时运行，全部通过才继续。<br>分支：'+esc((n.branches||[]).map(x=>wfNodeName(x)).join('、')||'（无）')+'<br>汇合节点：'+esc(wfNodeName(n.join||'')||'（无）')+'</p>'
- }else{
-  h+='<p class="muted">流程到此结束。没有后续连线的节点也会结束流程。</p>'
- }
- h+='<div class="row"><button data-a="wfStart" '+(wfDraft.start===n.id?'disabled':'')+'>设为起点</button><button data-a="wfDelNode" '+(wfDraft.nodes.length<=1?'disabled':'')+'>删除节点</button></div>'
- const others=wfDraft.nodes.filter(x=>x.id!==n.id)
- if(others.length){
-  h+='<div class="wfConnect"><label>从「'+esc(n.title||n.id)+'」连接到<select id="wfEdgeTo">'+others.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.title||x.id)+'</option>').join('')+'</select></label>'
-  h+='<label>条件<select id="wfEdgeWhen"><option value="always">总是</option><option value="pass">PASS · 通过</option><option value="fail">REVISE · 需修改</option></select></label><button class="block" data-a="wfAddEdge">＋ 添加连线</button></div>'
- }
- h+='</div>'
- return h
-}
-function paintWorkflow(){
- if(!wfDraft)return
- const sel=wfDraft.nodes.find(n=>n.id===wfSel)
- const list=wfList.map(w=>'<button class="wfItem '+(w.id===wfDraft.id?'sel ':'')+(w.tier==='simple'?'simple':'advanced')+'" data-a="wfPick" data-v="'+esc(w.id)+'"><b>'+esc(w.name||'未命名')+'</b><small>'+esc(w.tier==='simple'?'文字描述':'流程图')+' · '+(w.nodes||[]).length+' 个节点'+(w.longHorizon?' · 长程':'')+'</small></button>').join('')
- let main=''
- if(wfTab==='natural'){
-  main='<div class="wfNaturalPane"><label class="muted">分工和复核规则</label>'+
-   '<textarea id="wfNatural" rows="7" placeholder="例如，DS 整理材料，GPT 复核。需要修改时退回 DS，最多三轮。">'+esc(wfNatural||'')+'</textarea>'+
-   '<div class="row"><button class="primary" data-a="wfCompose" '+(wfBusy?'disabled':'')+'>'+(wfBusy?'正在生成…':'用 GPT 生成流程图')+'</button><span class="muted">生成后可编辑节点。</span></div>'+
-   '</div>'
- }else{
-  const nodes=wfDraft.nodes.map(n=>'<div class="wfNode '+n.type+(n.id===wfSel?' sel':'')+'" data-wf-node="'+esc(n.id)+'" title="拖动改位置，点击选中" style="left:'+Number(n.x||0)+'px;top:'+Number(n.y||0)+'px"><span class="wfKind">'+esc(WF_KIND_LABEL[n.type]||n.type)+'</span><b>'+esc(n.title||n.id)+'</b><small>'+esc(n.type==='agent'?((n.teamRole?n.teamRole+' · ':'')+(n.role||'DS')+' · '+settingLabel(n.effort)):(n.type==='gate'?'PASS / REVISE':n.type==='parallel'?'并行运行 reviewer':'流程终点'))+'</small></div>').join('')
-  const edgeList=wfDraft.edges.length?wfDraft.edges.map((e,i)=>'<span class="wfEdgeChip">'+esc(wfNodeName(e.from))+' → '+esc(wfNodeName(e.to))+'<select data-wf-edge="'+i+'" title="连线条件"><option value="always"'+(e.when==='always'?' selected':'')+'>总是</option><option value="pass"'+(e.when==='pass'?' selected':'')+'>PASS</option><option value="fail"'+(e.when==='fail'?' selected':'')+'>需修改</option></select><button data-a="wfDelEdge" data-v="'+i+'" title="删除连线">×</button></span>').join(''):'<span class="muted">暂无连线</span>'
-  main='<div class="wfMetaRow"><label>名称<input id="wfName" data-wf-meta="name" value="'+esc(wfDraft.name||'')+'"></label><label class="grow">说明<input data-wf-meta="description" value="'+esc(wfDraft.description||'')+'"></label></div>'+
-   '<div class="wfEdit"><div class="wfCanvasWrap"><div class="wfCanvas" id="wfCanvas" style="width:760px;height:420px"><svg id="wfEdges" width="760" height="420" aria-hidden="true">'+wfEdgeMarkup()+'</svg>'+nodes+'</div><small class="muted">拖动节点可调整位置</small></div>'+wfInspectorHTML()+'</div>'+
-   '<div class="wfSettingsRow"><label>最大复核轮次<input type="number" min="1" max="8" data-wf-meta="max_rounds" value="'+esc(wfDraft.max_rounds||3)+'"></label><label>最多执行节点数<input type="number" min="1" max="40" data-wf-meta="max_steps" value="'+esc(wfDraft.max_steps||16)+'"></label><label class="wfLhToggle" title="原始产出落盘、锚定摘要按增量压缩、验收账本与跨会话记忆"><input type="checkbox" data-wf-meta="longHorizon" '+(wfDraft.longHorizon?'checked':'')+'>长程上下文 · 契约 / 交接 / 压缩 / 记忆</label><span class="wfEdgeList">'+edgeList+'</span></div>'+
-   '<div class="row wfActions"><button data-a="wfAddAgent">＋ 成员</button><button data-a="wfAddGate">＋ 复核判断</button><button data-a="wfAddEnd">＋ 结束</button><span class="grow"></span><button class="primary" data-a="wfSave" '+(wfBusy?'disabled':'')+'>保存</button></div>'
- }
- $('modal').innerHTML='<div class="wfWrap"><div class="wfSide"><div class="row"><b>我的工作流</b><button data-a="wfNew">＋ 新建</button></div><div class="wfList">'+(list||'<span class="muted">暂无工作流</span>')+'</div></div><div class="wfMain"><div class="wfHead"><div class="wfTabbar"><button data-a="wfTab" data-v="natural" class="'+(wfTab==='natural'?'selected':'')+'">文字描述</button><button data-a="wfTab" data-v="advanced" class="'+(wfTab==='advanced'?'selected':'')+'">流程图</button></div><span class="grow"></span>'+(wfDraft.id?'<button data-a="wfDelete" title="删除此工作流">删除</button>':'')+'<button class="primary" data-a="wfUse" '+(wfBusy?'disabled':'')+'>保存并用于本群</button></div><div class="wfNotice" role="status">'+esc(wfNotice||'')+'</div>'+main+'<div class="warning" style="color:#c45039"></div></div></div>'
- wireWfCanvas()
- const ds=document.createElement('select')
- ds.title="群内 DeepSeek 型号"
- ds.innerHTML=Object.entries(data.dsModels).map(([k,v])=>'<option value="'+esc(k)+'">'+esc(v)+'</option>').join('')
- ds.value=wfDS;ds.onchange=()=>wfDS=ds.value
- document.querySelector('.wfHead').prepend(ds)
-}
-function wireWfCanvas(){
- const canvas=$('wfCanvas');if(!canvas)return
- canvas.querySelectorAll('.wfNode').forEach(el=>{
-  const node=wfDraft.nodes.find(n=>n.id===el.dataset.wfNode);if(!node)return
-  let drag=null,dragged=false
-  el.addEventListener('pointerdown',e=>{
-   if(e.button!==0)return
-   drag={x:e.clientX,y:e.clientY,ox:Number(node.x||0),oy:Number(node.y||0)};dragged=false
-   try{el.setPointerCapture(e.pointerId)}catch(_){}
-  })
-  el.addEventListener('pointermove',e=>{
-   if(!drag)return
-   const dx=e.clientX-drag.x,dy=e.clientY-drag.y
-   if(Math.abs(dx)+Math.abs(dy)>2)dragged=true
-   if(!dragged)return
-   node.x=Math.max(0,Math.min(570,Math.round(drag.ox+dx)));node.y=Math.max(0,Math.min(330,Math.round(drag.oy+dy)))
-   el.style.left=node.x+'px';el.style.top=node.y+'px';drawWfEdges()
-  })
-  const endDrag=e=>{
-   if(!drag)return
-   drag=null;try{el.releasePointerCapture(e.pointerId)}catch(_){}
-   wfSel=node.id;paintWorkflow()
-  }
-  el.addEventListener('pointerup',endDrag);el.addEventListener('pointercancel',()=>{drag=null})
- })
-}
-async function wfSaveCurrent(){
- if(wfBusy||!wfDraft)return false
- wfBusy=true;wfNotice='正在保存…';paintWorkflow()
- try{
-  let saved=await api('workflowSave',{flow:wfDraft})
-  wfDraft=wfClone(saved);wfList=await api('workflows');wfSel=(wfDraft.nodes||[]).some(n=>n.id===wfSel)?wfSel:wfDraft.start
-  wfBusy=false;wfNotice='已保存：'+wfDraft.name;paintWorkflow();return true
- }catch(e){wfBusy=false;wfNotice='保存失败：'+(e.message||e);paintWorkflow();return false}
-}
-async function wfAction(a,v,el){
- if(wfBusy&&['wfCompose','wfSave','wfUse','wfDelete'].includes(a))return
- if(a==='wfNew'){wfDraft=wfFresh();wfSel=wfDraft.start;wfTab='advanced';wfNatural='';wfNotice='未保存';paintWorkflow();return}
- if(a==='wfPick'){const w=wfList.find(x=>x.id===v);if(!w)return;wfDraft=wfClone(w);wfSel=wfDraft.start||(wfDraft.nodes[0]||{}).id||null;wfTab='advanced';wfNatural=w.description||'';wfNotice='';paintWorkflow();return}
- if(a==='wfTab'){wfTab=v==='natural'?'natural':'advanced';if(wfTab==='advanced'&&!wfSel)wfSel=wfDraft.start||(wfDraft.nodes[0]||{}).id;wfNotice='';paintWorkflow();return}
- if(a==='wfCompose'){
-  const text=($('wfNatural')?.value||'').trim();if(!text)return note('请填写分工和复核规则')
-  wfNatural=text;wfBusy=true;wfNotice='正在生成流程图…';paintWorkflow()
-  try{
-   const r=await api('workflowCompose',{text});wfDraft=wfClone(r.flow);wfSel=wfDraft.start;wfTab='advanced';wfBusy=false
-   wfNotice=(r.warning?'⚠ '+r.warning+'。':'')+'草稿已生成，请检查节点。';paintWorkflow()
-  }catch(e){wfBusy=false;wfNotice='生成失败：'+(e.message||e);paintWorkflow()}
-  return
- }
- if(a==='wfSave'){await wfSaveCurrent();return}
- if(a==='wfUse'){
-  if(!(await wfSaveCurrent()))return
-  await api('useWorkflow',{flow:wfDraft,dsModel:wfDS});wfNotice=''
-  dialog.classList.remove('wfDialog');dialog.close();await sync();note('已选择工作流：'+wfDraft.name);$('msg').focus();return
- }
- if(a==='wfDelete'){
-  if(!wfDraft.id||!await confirmAction('删除工作流',wfDraft.name+'\n'+(uiLang==='en'?'Existing chats will be kept.':'已有的对话记录会保留。'),'删除',true))return
-  try{await api('workflowDelete',{workflowId:wfDraft.id});wfList=await api('workflows');wfDraft=wfList.length?wfClone(wfList[0]):wfFresh();wfSel=wfDraft.start||null;wfTab='advanced';wfNatural=wfDraft.description||'';wfNotice='已删除';paintWorkflow()}catch(e){wfNotice='删除失败：'+(e.message||e);paintWorkflow()}
-  return
- }
- if(a==='wfAddAgent'){const id=wfNextId('n');wfDraft.nodes.push({id,type:'agent',teamRole:'implementer',owns:'',title:'成员 '+id,role:'DS',effort:'auto',prompt:'你是成员。根据上游输入和用户任务完成分配给你的工作；不确定时说明缺口，不编造事实。',x:20+((wfDraft.nodes.length%3)*230),y:Math.min(282,40+(Math.floor(wfDraft.nodes.length/3)*140))});wfSel=id;wfNotice='';paintWorkflow();return}
- if(a==='wfAddGate'){const id=wfNextId('g');wfDraft.nodes.push({id,type:'gate',title:'复核判断',x:20+((wfDraft.nodes.length%3)*230),y:Math.min(282,40+(Math.floor(wfDraft.nodes.length/3)*140))});wfSel=id;wfNotice='';paintWorkflow();return}
- if(a==='wfAddEnd'){const id=wfNextId('e');wfDraft.nodes.push({id,type:'end',title:'完成',x:20+((wfDraft.nodes.length%3)*230),y:Math.min(282,40+(Math.floor(wfDraft.nodes.length/3)*140))});wfSel=id;wfNotice='';paintWorkflow();return}
- if(a==='wfDelNode'){
-  if((wfDraft.nodes||[]).length<=1)return
-  wfDraft.nodes=wfDraft.nodes.filter(n=>n.id!==wfSel);wfDraft.edges=wfDraft.edges.filter(e=>e.from!==wfSel&&e.to!==wfSel)
-  if(wfDraft.start===wfSel)wfDraft.start=(wfDraft.nodes[0]||{}).id||''
-  wfSel=wfDraft.start||(wfDraft.nodes[0]||{}).id||null;paintWorkflow();return
- }
- if(a==='wfStart'){if(wfSel){wfDraft.start=wfSel;wfNotice='起点已改为：'+wfNodeName(wfSel);paintWorkflow()}return}
- if(a==='wfAddEdge'){
-  const to=$('wfEdgeTo')?.value,when=$('wfEdgeWhen')?.value||'always'
-  if(!wfSel||!to)return
-  if(wfDraft.edges.some(e=>e.from===wfSel&&e.to===to&&e.when===when))return note('这条连线已经存在')
-  wfDraft.edges.push({from:wfSel,to,when});wfNotice='已添加连线：'+wfNodeName(wfSel)+' → '+wfNodeName(to);paintWorkflow();return
- }
- if(a==='wfDelEdge'){wfDraft.edges.splice(Number(v),1);paintWorkflow();return}
-}
-document.addEventListener('input',e=>{
- const el=e.target
- if(el.id==='wfNatural'){wfNatural=el.value;return}
- if(!wfDraft)return
- if(el.dataset.wfMeta){wfDraft[el.dataset.wfMeta]=el.type==='checkbox'?el.checked:el.value;return}
- if(el.dataset.wfField){const node=wfDraft.nodes.find(n=>n.id===wfSel);if(node)node[el.dataset.wfField]=el.value}
-})
-document.addEventListener('change',e=>{
- const el=e.target
- if(!wfDraft)return
- if(el.dataset.wfEdge!==undefined&&el.dataset.wfEdge!==''){
-  const edge=wfDraft.edges[Number(el.dataset.wfEdge)];if(edge)edge.when=el.value
- }
- if(el.dataset.wfField==='role'){
-  const node=wfDraft.nodes.find(n=>n.id===wfSel)
-  if(node){node.title=node.title.replace(/^(①|②|③) (GPT|DS) /,'$1 ');node.role=el.value;const allowed=node.role==='GPT'?WF_GPT_EFFORTS:WF_DS_EFFORTS;if(!allowed.includes(node.effort))node.effort='auto';paintWorkflow()}
- }
-})
-async function openWorkflows(){
- wfNotice='';wfBusy=false
- try{wfList=await api('workflows')}catch(e){return note(e.message||String(e))}
- wfDraft=wfClone(t.groupFlow);wfDS=t.dsModel||'deepseek-flash'
- wfTab='advanced';wfSel=wfDraft.start||(wfDraft.nodes[0]||{}).id||null;wfNatural=wfDraft.tier==='simple'?(wfDraft.description||''):''
- modal('工作流','');dialog.classList.add('wfDialog');paintWorkflow()
-}
-$('workflows').onclick=openWorkflows
 
 sync()

@@ -9,13 +9,13 @@ HERE = Path(__file__).resolve().parent
 HIDE = sp.CREATE_NO_WINDOW
 
 def codex_home():
-    """A Tolunce-owned Codex home, decoupled from the standalone GPT app.
+    """A Selkimi-owned Codex home, decoupled from the standalone GPT app.
 
     Codex app-server normally reads ~/.codex/config.toml.  When the user
     changes reasoning depth in the standalone GPT client, that shared file
-    changes too.  Tolunce keeps its own CODEX_HOME, mirrors only the login
+    changes too.  Selkimi keeps its own CODEX_HOME, mirrors only the login
     token and default model name, and always passes an explicit per-task
-    reasoning effort, so external changes cannot leak into Tolunce.
+    reasoning effort, so external changes cannot leak into Selkimi.
     """
     try:
         src=Path.home()/".codex";auth=src/"auth.json"
@@ -30,7 +30,7 @@ def codex_home():
             m=re.search(r'(?m)^\s*model\s*=\s*"([^"\r\n]+)"',(src/"config.toml").read_text(encoding="utf-8-sig"))
             if m:model=m.group(1)
         except Exception:pass
-        conf=("# managed by Tolunce; reasoning depth lives in Tolunce task settings, never here.\n"
+        conf=("# managed by Selkimi; reasoning depth lives in Selkimi task settings, never here.\n"
               +(f'model = "{model}"\n' if model else ""))
         try:
             if not (home/"config.toml").exists() or (home/"config.toml").read_text(encoding="utf-8")!=conf:
@@ -147,9 +147,9 @@ def gpt(prompt, stream, cancel, selected="", *, review=False, planning=False, ef
             if n is not None: obj["id"]=n
             p.stdin.write((json.dumps(obj,ensure_ascii=False)+"\n").encode("utf-8"))
             p.stdin.flush()
-        init={"clientInfo":{"name":"dual_desk","title":"selkimi","version":"1.3.0"}}
+        init={"clientInfo":{"name":"dual_desk","title":"Selkimi","version":"1.3.0"}}
         init["capabilities"]={"experimentalApi":True}
-        base_instr="你是 selkimi 群成员。只依据提供的材料与本轮分工协作。禁止直接访问系统、文件和网络。"
+        base_instr="你是 Selkimi 群成员。只依据提供的材料与本轮分工协作。禁止直接访问系统、文件和网络。"
         dev_instr=("只使用本轮声明的群工具文本协议。未收到成功回执时不得声称已执行。"
                    if tools_enabled else "本步只处理文字，不调用工具。按指定格式直接作答。")
         dev_instr += language_pref.directive()

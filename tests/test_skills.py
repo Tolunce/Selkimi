@@ -8,7 +8,7 @@ import hashlib
 import zipfile
 from pathlib import Path
 
-_TMP = tempfile.TemporaryDirectory(prefix="tolunce-skills-test-")
+_TMP = tempfile.TemporaryDirectory(prefix="Selkimi-skills-test-")
 os.environ["LOCALAPPDATA"] = _TMP.name
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -186,7 +186,7 @@ class SkillReliabilityTests(unittest.TestCase):
             self.assertNotIn("api_key =", prompt.lower())
 
     def test_zip_import_keeps_bundled_references_and_skips_traversal(self):
-        tmp = tempfile.TemporaryDirectory(prefix="tolunce-skill-zip-")
+        tmp = tempfile.TemporaryDirectory(prefix="Selkimi-skill-zip-")
         archive = Path(tmp.name) / "skill.zip"
         skill_text = "---\nname: zip-support-test\ndescription: test\n---\n# Body\nRead references/guide.md\n"
         with zipfile.ZipFile(archive, "w") as z:

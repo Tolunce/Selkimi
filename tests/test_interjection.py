@@ -7,7 +7,7 @@ import threading
 import unittest
 from pathlib import Path
 
-_TMP = tempfile.TemporaryDirectory(prefix="tolunce-interjection-test-")
+_TMP = tempfile.TemporaryDirectory(prefix="Selkimi-interjection-test-")
 os.environ["LOCALAPPDATA"] = _TMP.name
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -236,7 +236,7 @@ class InterjectionLoopTests(unittest.TestCase):
         self.assertEqual(queued[0][1], "ds")
 
     def test_http_api_interject_requires_running_task_and_stop_clears_pending(self):
-        spec = importlib.util.spec_from_file_location("selkimi_main_test", str(ROOT / "main.pyw"))
+        spec = importlib.util.spec_from_file_location("Selkimi_main_test", str(ROOT / "main.pyw"))
         main = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(main)
         tid = "api-interject-test"

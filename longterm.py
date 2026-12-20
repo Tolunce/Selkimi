@@ -1,4 +1,4 @@
-"""Persistent, bounded context for long-horizon multi-agent work in selkimi.
+"""Persistent, bounded context for long-horizon multi-agent work in Selkimi.
 
 The module turns four context-engineering practices into local runtime
 mechanisms (no cloud service and no extra model call):

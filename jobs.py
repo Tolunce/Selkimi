@@ -1293,7 +1293,7 @@ def start_gpt_recovery_monitor():
             try:gpt_recovery_tick()
             except Exception:pass
             time.sleep(4)
-    threading.Thread(target=loop,daemon=True,name="tolunce-gpt-recovery").start()
+    threading.Thread(target=loop,daemon=True,name="Selkimi-gpt-recovery").start()
 
 def _recovery_brief(t):
     msgs=t.get("messages") or []
@@ -1467,5 +1467,5 @@ def worker():
             finally:
                 try:q.task_done()
                 except Exception:pass
-worker_thread=threading.Thread(target=worker,daemon=True,name="tolunce-worker")
+worker_thread=threading.Thread(target=worker,daemon=True,name="Selkimi-worker")
 worker_thread.start()

@@ -1,11 +1,11 @@
-# Tolunce-1.1 · 本地工具箱与自动技能
+# selkimi 1.1 · 本地工具箱与自动技能
 
-Tolunce-1.1 在原有工作台上加了一层**在本机执行、全权限、所有智能体可直接调用**的工具层。实现思路来自 ClawsGO 的本地主机能力（文件、终端、工作区）与 DSH 的工具调用卡。
+selkimi 在原有工作台上加了一层**在本机执行、全权限、所有智能体可直接调用**的工具层。实现思路来自 ClawsGO 的本地主机能力（文件、终端、工作区）与 DSH 的工具调用卡。
 
 ## 1. 入口与状态
 
 - 左侧栏 **工具箱**：列出全部工具、已检测到的本机运行时（Python / Node / Git / Bash / FFmpeg / GH / REA / DSH / PowerShell），并支持手动输入 JSON 参数试运行。
-- 顶部标识与窗口标题为 **Tolunce-1.1**；桌面快捷方式 `Tolunce-1.1.lnk` 指向同一源码。
+- 顶部标识与窗口标题为 **selkimi**，版本为 1.1，桌面快捷方式 `selkimi.lnk` 指向同一源码。
 - 所有工具调用**不逐次询问**，以当前 Windows 用户权限直接运行，可访问项目目录以外的任意本地路径。没有管理员提权（UAC 仍由系统控制）。
 - 工具输出会通过现有模型请求发送给选中的 GPT/DS；读取本机敏感内容前请自行判断。DS 路径仍会经过原 `flash.SENSITIVE` 隐私过滤。
 
@@ -30,7 +30,7 @@ Tolunce-1.1 在原有工作台上加了一层**在本机执行、全权限、所
 
 ## 3. 智能体如何调用
 
-底层 GPT（Codex app-server 文本模式）与 DS（DSH headless read-only 文本模式）仍是**无原生工具的文本引擎**。Tolunce 在 `toolbox.agent_loop` 给每次模型调用加上一份工具协议：
+底层 GPT（Codex app-server 文本模式）与 DS（DSH headless read-only 文本模式）仍是**无原生工具的文本引擎**。selkimi 在 `toolbox.agent_loop` 给每次模型调用加上一份工具协议：
 
 ```
 <<TOOL_CALL>>{"name":"fs_read","arguments":{"path":"README.md"}}<<END>>
@@ -64,7 +64,7 @@ Tolunce-1.1 在原有工作台上加了一层**在本机执行、全权限、所
 python Tolunce-1\toolbox.py --stdio
 ```
 
-支持 `initialize`、`tools/list`、`tools/call`，与 Tolunce 智能体使用同一份 `TOOL_SPECS` 和完全权限。该入口未被 Tolunce 自身依赖，是可选的互操作接口。
+支持 `initialize`、`tools/list`、`tools/call`，与 selkimi 智能体使用同一份 `TOOL_SPECS` 和完全权限。该入口未被 selkimi 自身依赖，是可选的互操作接口。
 
 ## 6. 文件与安全边界
 
@@ -99,11 +99,11 @@ python Tolunce-1\toolbox.py --stdio
 
 ## 10. 2026-12-20 追加：GPT 额度恢复自动续接、思考深度隔离、单窗口与热刷新
 
-- 每个普通任务新增 **GPT 额度恢复后自动续接** 复选框（任务面板右侧，默认不勾选，可随时切换）。仅在本机 Tolunce 服务运行期间由后台线程（4 秒轮询）检查本机缓存的 Codex 额度窗口。额度耗尽时状态进入 waiting；恢复后自动排队：先让 DS 依据任务状态、步骤、改动、最近对话生成“给 GPT 的现状与总结”，再以该摘要+原任务让 GPT 自动续接，生成新的 GPT 消息。最多每个恢复周期触发一次；持续目标模式由既有目标调度器处理，不重复触发。
+- 每个普通任务新增 **GPT 额度恢复后自动续接** 复选框（任务面板右侧，默认不勾选，可随时切换）。仅在本机 selkimi 服务运行期间由后台线程（4 秒轮询）检查本机缓存的 Codex 额度窗口。额度耗尽时状态进入 waiting；恢复后自动排队：先让 DS 依据任务状态、步骤、改动、最近对话生成“给 GPT 的现状与总结”，再以该摘要+原任务让 GPT 自动续接，生成新的 GPT 消息。最多每个恢复周期触发一次；持续目标模式由既有目标调度器处理，不重复触发。
 - 相关 API：`gptAutoResume`；字段：`gptAutoResume` / `gptAutoState`；路由：`gpt_resume`。
-- **思考深度隔离**：Tolunce 的 GPT 调用改用自己拥有的 `%LOCALAPPDATA%\DualDeskData\codex-home`（只镜像 Codex 登录令牌与默认模型名，配置里不保存思考深度），每次调用仍显式传 `reasoningEffort`。独立 Codex/GPT 客户端改 config.toml 不再影响 Tolunce；Tolunce 也不写它的 config.toml。模型目录读取也走独立 home。
+- **思考深度隔离**：selkimi 的 GPT 调用改用自己拥有的 `%LOCALAPPDATA%\DualDeskData\codex-home`（只镜像 Codex 登录令牌与默认模型名，配置里不保存思考深度），每次调用仍显式传 `reasoningEffort`。独立 Codex/GPT 客户端改 config.toml 不再影响 selkimi；selkimi 也不写它的 config.toml。模型目录读取也走独立 home。
 - 所有子智能体节点的默认深度改为 `auto`（包括内置工作流、LLM 新编排的工作流），运行时按节点角色（规划/复核/执行/团队）与复杂度由各模型自行判断；模型选择器与每个节点的手动深度下拉仍保留，手动优先。
-- **单窗口**：`main.pyw` 再次启动时若检测到已有的 Tolunce 窗口，会聚焦它并关闭重复窗口，不再新开；旧窗口若只是关闭但本地服务仍运行，重新点击入口会开一个。
+- **单窗口**：`main.pyw` 再次启动时若检测到已有的 selkimi 窗口，会聚焦它并关闭重复窗口，不再新开；旧窗口若只是关闭但本地服务仍运行，重新点击入口会开一个。
 - **自动刷新**：`state` 增加 `uiRevision`（index.html/app.js/ui.css 的 mtime+size 哈希）。前端检测到变化且空闲时自动 `location.reload()`，并在 sessionStorage 保存当前任务、草稿、消息草稿后恢复；忙时等本轮结束后刷新。本机服务与窗口都不需要手工重启。
 - **DSML 兼容**：DeepSeek 偶尔输出了原生 `<｜｜DSML｜｜ calls>` / `invoke` / `parameter` 工具调用格式，之前被当普通答复显示并结束（“帮我整理我的桌面 → 干吧”）。现在会解析为工具调用并执行/回传（支持一条消息内多个 invoke、string=true 原样字符串、数字/布尔 JSON 参数），同时 Toolbox 提示明确要求只用 `<<TOOL_CALL>>...<<END>>`。旧任务中的那条未执行原生调用保留为历史文本，没有自动重放其中的移动/删除文件命令。
 - 新增测试：`tests/test_gpt_recovery.py`（4 项）；`test_toolbox.py` 增加 DSML 解析/执行（2 项，现 13 项）。全量 56 项通过。

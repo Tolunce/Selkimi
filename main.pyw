@@ -40,7 +40,7 @@ def _tolunce_windows():
                 n=u.GetWindowTextLengthW(h)
                 if n:
                     b=ctypes.create_unicode_buffer(n+1);u.GetWindowTextW(h,b,n+1)
-                    if b.value.startswith("Tolunce-1"):out.append(int(h))
+                    if b.value=="selkimi" or b.value.startswith(("selkimi - Microsoft Edge","Tolunce-1")):out.append(int(h))
         except Exception:pass
         return True
     try:u.EnumWindows(cb,0)
@@ -252,7 +252,7 @@ if __name__=="__main__":
         try:
             prev=json.loads(cache.read_text())
             if R.psutil.Process(prev["pid"]).create_time()==prev["start"] and R.psutil.Process(prev["pid"]).is_running():
-                # Shortcut reuse: focus the existing Tolunce window and close
+                # Shortcut reuse: focus the existing selkimi window and close
                 # stale duplicates instead of opening yet another app window.
                 if _focus_existing_window():sys.exit()
                 launch(prev["url"]);sys.exit()

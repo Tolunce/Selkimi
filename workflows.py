@@ -316,7 +316,7 @@ def eligible_nodes(wf: dict) -> list[dict]:
     return [{"id": n["id"], "title": n.get("title", n["id"]), "type": n.get("type", "agent")} for n in wf.get("nodes", [])]
 
 
-COMPILE_PROMPT = """你是 Tolunce-1.1 的工作流配置器。把用户的一句话需求变成可运行的多子智能体工作流，只返回一个合法 JSON 对象，不要解释、不要代码围栏。
+COMPILE_PROMPT = """你是 selkimi 的工作流配置器。把用户的一句话需求变成可运行的多子智能体工作流，只返回一个合法 JSON 对象，不要解释、不要代码围栏。
 节点类型只有三种：
 - agent：一个子智能体，必须包含 id、type="agent"、title、role（"GPT" 或 "DS"）、effort、prompt（给它的完整指令）。effort 默认写 "auto"，让该子模型按自己的角色和任务复杂度自行判断思考深度；只有用户明确要求某个节点用特定思考深度时，才写 low/high/max 等值；
 - gate：只做本地验收判定，必须包含 id、type="gate"、title。它读取紧邻上游 agent 的最后一行：[PASS] 或 [REVISE]；

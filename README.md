@@ -1,6 +1,6 @@
-# Tolunce-1.1
+# selkimi 1.1（原 Tolunce-1.1）
 
-Tolunce-1.1 是一个 Windows 本地多智能体工作台：GPT（龙妈）与 DeepSeek（肥鱼）协作处理对话、项目检索、代码修改、工作流、本地技能和工具箱任务。对话、任务与配置默认保存在本机 `%LOCALAPPDATA%\DualDeskData`。
+selkimi 是一个 Windows 本地多智能体工作台：GPT（龙妈）与 DeepSeek（肥鱼）协作处理对话、项目检索、代码修改、工作流、本地技能和工具箱任务。对话、任务与配置默认保存在本机 `%LOCALAPPDATA%\DualDeskData`。
 
 > 本项目是本地客户端，不会附带或代替 Codex GPT 与 DeepSeek Harness 的账号、登录态或模型服务。首次使用需在本机安装并登录它们。
 

@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+*.tmp
+.graphlib_vendor/
+codex-path.txt
+.env
+.env.*
+config.local.json
+*.log
+.DS_Store
+Thumbs.db

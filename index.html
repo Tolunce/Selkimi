@@ -1,0 +1,22 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tolunce-1.1</title><link rel="icon" href="/icon.ico"><link rel="stylesheet" href="/ui.css"></head>
+<body><aside><div class="brand"><span class="logo">◈</span>Tolunce-1.1</div>
+<button id="new"><i data-i="plus"></i>新建任务 <span>Ctrl K</span></button>
+<div class="caption">任务列表 <b id="num"></b></div><div id="list"></div>
+<nav><button id="workflows"><i data-i="flow"></i>工作流 <small id="workflowCount"></small></button>
+<button id="toolbox"><i data-i="tool"></i>工具箱 <small id="toolCount"></small></button>
+<button id="skills"><i data-i="cube"></i>技能库 <small id="count"></small></button>
+<button id="vms"><i data-i="monitor"></i>虚拟机 <small id="vmCount"></small></button>
+<button id="help"><i data-i="help"></i>使用说明</button><button id="language">🌐 语言</button></nav>
+<div class="local"><em></em><span id="live">正在连接</span></div></aside>
+<div class="body"><header id="stats"></header>
+<main><section><div class="bar"><button id="rename"></button><span id="status"></span><div class="grow"></div><button id="export" title="导出对话"></button><button id="del" title="删除任务"></button><button id="side" title="查看进度"></button></div>
+<div id="scroll"><div id="feed"></div></div>
+<div class="bottom">
+<div id="modes"><button data-m="auto">自动</button><button data-m="gpt">GPT</button><button data-m="ds">DS</button><button data-m="team">协作</button><button id="modelPicker" type="button">切换模型 ▾</button><span id="explain"></span></div>
+<div class="composer"><div id="tags"></div><button id="pickImage" hidden>选择本轮图片</button>
+<textarea id="msg" rows="3" maxlength="20000" placeholder="描述你的任务，或粘贴需要处理的材料…"></textarea>
+<div class="tools"><button id="attach" title="导入 UTF-8 文本"></button><button id="choose"><i data-i="cube"></i>技能</button><button id="pick"><i data-i="folder"></i>项目与权限</button><span id="scopeBadge" class="chip" hidden></span><div class="grow"></div><button id="goal" type="button" role="checkbox" aria-checked="false" title="勾选后，点击发送将启动持续目标（自动多轮推进）">目标</button><button id="send" title="发送"></button></div></div>
+<div class="hint">Enter 发送 · Shift + Enter 换行 · 请先移除敏感信息</div></div></section>
+<article><div class="pane"><strong>方案与进度</strong><button id="hide"></button></div><div id="progress"></div><div id="gptRecovery"></div><div id="project"></div><div id="deliveries"></div><div id="usage"></div></article></main></div>
+<input type="file" accept=".txt,.md,.csv,.py,.js,.json,.html,.tex,.yml,.yaml,.cpp,.c,.m" id="file" hidden>
+<dialog><div class="modalTitle"><strong id="title"></strong><button id="close"></button></div><div id="modal"></div></dialog><div id="toast"></div><script src="/app.js"></script></body></html>

@@ -1,0 +1,4 @@
+ClawRouter https://github.com/BlockRunAI/ClawRouter/tree/00049e9c3cee8c4991055db66d417d811c348e0d
+Pinned dependency https://github.com/BlockRunAI/router-core/tree/75b5563ca8f156a87a95d51140797506e13e1fd6
+rules.mjs, tokens.mjs and config.mjs are derived from src/*.ts by Node.js stripTypeScriptTypes.
+The MIT license applies to these three files. classify.mjs is the local stdin adapter.

@@ -1,0 +1,8 @@
+psutil>=5.9
+Pillow>=9
+# 可选：图片描述/OCR（Florence-2 本地模型）
+# torch>=2.0
+# transformers>=4.40
+# 可选：agent_flow.py 的 LangGraph 实验入口
+# langgraph
+# langsmith

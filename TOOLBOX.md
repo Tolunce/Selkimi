@@ -106,4 +106,19 @@ python Tolunce-1\toolbox.py --stdio
 - **单窗口**：`main.pyw` 再次启动时若检测到已有的 Tolunce 窗口，会聚焦它并关闭重复窗口，不再新开；旧窗口若只是关闭但本地服务仍运行，重新点击入口会开一个。
 - **自动刷新**：`state` 增加 `uiRevision`（index.html/app.js/ui.css 的 mtime+size 哈希）。前端检测到变化且空闲时自动 `location.reload()`，并在 sessionStorage 保存当前任务、草稿、消息草稿后恢复；忙时等本轮结束后刷新。本机服务与窗口都不需要手工重启。
 - **DSML 兼容**：DeepSeek 偶尔输出了原生 `<｜｜DSML｜｜ calls>` / `invoke` / `parameter` 工具调用格式，之前被当普通答复显示并结束（“帮我整理我的桌面 → 干吧”）。现在会解析为工具调用并执行/回传（支持一条消息内多个 invoke、string=true 原样字符串、数字/布尔 JSON 参数），同时 Toolbox 提示明确要求只用 `<<TOOL_CALL>>...<<END>>`。旧任务中的那条未执行原生调用保留为历史文本，没有自动重放其中的移动/删除文件命令。
-- 新增测试：`tests/test_gpt_recovery.py`（4 项）；`test_toolbox.py` 增加 DSML 解析/执行（2 项，现 13 项）。全量 49 项通过。
+- 新增测试：`tests/test_gpt_recovery.py`（4 项）；`test_toolbox.py` 增加 DSML 解析/执行（2 项，现 13 项）。全量 51 项通过。
+
+
+## 11. 语言设置（界面 + 全部模型回复）
+
+- 侧栏 `🌐 语言` 打开界面与回复语言设置：界面可选 中文 / English；模型回复语言可选 跟随输入（auto）/ 中文 / English。设置保存为 `%LOCALAPPDATA%\DualDeskData\language.json`。
+- 回复语言在 `engines.ds` / `engines.gpt` 的统一边界注入，因此对常规聊天、团队协作、审查、工作流子模型、GPT 额度恢复续接全部生效；手动模型设置与 `auto` 思考深度仍独立。
+- 界面翻译在每次 render 后覆盖主要导航、按钮、状态、提示与恢复续接选项；聊天正文和用户内容不翻译。
+- 新增 `tests/test_language.py`（2 项）。全量测试 51 项通过。
+
+## 12. GitHub 打包与配置检查
+
+- 新增 `README.md`、`requirements.txt`、`LICENSE`、`.gitignore`；本地已初始化 Git 仓库并提交。
+- `.gitignore` 排除 `__pycache__`、`.graphlib_vendor`（约 38 MB 本地缓存）、`codex-path.txt`（本机绝对路径）、运行数据与本地配置。任务、审计、auth 令牌均在 `%LOCALAPPDATA%\DualDeskData`，不在仓库中。
+- 配置检查：Python 模块编译与 `node --check app.js` 通过；全量 51 tests OK；本机 Codex 隔离目录、DSH、REA、PowerShell 路径检测通过；未发现硬编码 API key；GitHub CLI 已安装但当前未登录，因此尚未创建远程仓库/获得 GitHub URL。
+- 自定义入口：模型/思考深度（切换模型）、项目路径（项目与权限）、本机 skills（技能库/导入 ZIP/扫描目录）、工具（工具箱）、VMware 虚拟机（虚拟机面板）。详见 README。

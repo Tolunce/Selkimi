@@ -1,4 +1,4 @@
-"""Persistent UI / model reply language preferences for Tolunce-1.1."""
+"""Persistent UI / model reply language preferences for selkimi."""
 import json
 import os
 import time

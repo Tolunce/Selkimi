@@ -1,8 +1,14 @@
-# selkimi 1.1（原 Tolunce-1.1）
+# selkimi 1.2
 
-selkimi 是一个 Windows 本地多智能体工作台：GPT（龙妈）与 DeepSeek（肥鱼）协作处理对话、项目检索、代码修改、工作流、本地技能和工具箱任务。对话、任务与配置默认保存在本机 `%LOCALAPPDATA%\DualDeskData`。
+selkimi 是一个 Windows 本地多智能体工作台：GPT 与 DeepSeek协作处理对话、项目检索、代码修改、工作流、本地技能和工具箱任务。对话、任务与配置默认保存在本机 `%LOCALAPPDATA%\DualDeskData`。
 
 > 本项目是本地客户端，不会附带或代替 Codex GPT 与 DeepSeek Harness 的账号、登录态或模型服务。首次使用需在本机安装并登录它们。
+
+## 1.2 更新
+
+- 新任务页集中显示输入框和模型选项。开始任务后，宽屏窗口会自动显示进度和用量。
+- 工作流、工具箱和模型设置使用统一配色，简化说明和重复提示。
+- 删除任务、撤回修改和执行远程命令前，确认窗口会显示操作对象。
 
 ## 快速开始
 
@@ -18,7 +24,7 @@ selkimi 是一个 Windows 本地多智能体工作台：GPT（龙妈）与 DeepS
 
 ## 外部 API 模型（Gemini / Claude / Qwen 等）
 
-左侧 **API 模型** 打开配置面板，分别填写 API Key、Base URL 和模型名（每行/逗号分隔），保存后可在“切换模型”的 **外部模型** 中选择：
+左侧 **API 模型** 打开配置面板，分别填写 API Key、Base URL 和模型名（每行/逗号分隔），保存后打开 **模型设置**，将运行模式设为 **外部 API 模型**，再选择具体模型：
 
 - **Gemini**：Google Generative Language 原生 `generateContent` SSE 接口（默认 `gemini-2.5-pro`、`gemini-2.5-flash`）
 - **Claude**：Anthropic Messages API（默认预设 Claude Sonnet / Opus / Haiku 别名）

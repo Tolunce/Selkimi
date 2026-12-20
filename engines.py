@@ -147,7 +147,7 @@ def gpt(prompt, stream, cancel, selected="", *, review=False, planning=False, ef
             if n is not None: obj["id"]=n
             p.stdin.write((json.dumps(obj,ensure_ascii=False)+"\n").encode("utf-8"))
             p.stdin.flush()
-        init={"clientInfo":{"name":"dual_desk","title":"selkimi","version":"1.1.0"}}
+        init={"clientInfo":{"name":"dual_desk","title":"selkimi","version":"1.2.0"}}
         if review or planning:init["capabilities"]={"experimentalApi":True}
         if tools_enabled:
             if planning:

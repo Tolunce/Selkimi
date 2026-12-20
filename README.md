@@ -16,6 +16,19 @@ Tolunce-1.1 是一个 Windows 本地多智能体工作台：GPT（龙妈）与 D
 
 项目没有云端服务器。页面由 `http://127.0.0.1` 的随机端口提供，并用随机密钥保护 API。只允许本机访问。
 
+## 外部 API 模型（Gemini / Claude / Qwen 等）
+
+左侧 **API 模型** 打开配置面板，分别填写 API Key、Base URL 和模型名（每行/逗号分隔），保存后可在“切换模型”的 **外部模型** 中选择：
+
+- **Gemini**：Google Generative Language 原生 `generateContent` SSE 接口（默认 `gemini-2.5-pro`、`gemini-2.5-flash`）
+- **Claude**：Anthropic Messages API（默认预设 Claude Sonnet / Opus / Haiku 别名）
+- **Qwen（通义千问）**：DashScope OpenAI 兼容接口（默认 `qwen3-max`、`qwen-plus`、`qwen-flash`）
+- **OpenAI 兼容**：一个可编辑的通用槽位，可接 DeepSeek API、Kimi、智谱 GLM、Grok、OpenRouter 等；填入服务商的 OpenAI 兼容 Base URL、模型名和密钥即可
+
+输入框模式条新增 **外部**。外部模型使用与 GPT/DS 相同的流式显示、本地工具箱文本协议、自动技能和文字长度检查（`<<TOOL_CALL>>…<<END>>`）。密钥只保存在 `%LOCALAPPDATA%\DualDeskData\providers.json`，不进入 Git。模型名默认值只是常用例子，厂商改名时可在界面随时修改。
+
+注意：实际调用需要用户自己的各家 API Key；本项目不提供共享 Key。外部模型未接入 GPT 额度恢复续接或团队协作的 GPT/DS 角色，只在选择“外部”模式时使用。
+
 ## 自定义入口（界面）
 
 - **语言**：左侧 `🌐 语言` 可选择界面中文/English，以及所有 GPT/DS 子模型的回复语言（跟随输入 / 中文 / English）。语言设置保存为 `language.json`；模型回复语言在引擎层统一注入，协作、工作流、自动续接均生效。
@@ -33,6 +46,7 @@ Tolunce-1.1 是一个 Windows 本地多智能体工作台：GPT（龙妈）与 D
 - `main.pyw` 本地 HTTP 服务与 API；`app.js` / `index.html` / `ui.css` 前端。
 - `jobs.py` 任务队列、路由、持续目标、额度恢复交接；`engines.py` Codex/DSH 子进程调用。
 - `toolbox.py` 本机工具与权限、`resources.py` 技能/虚拟机/额度、`workflows.py` 工作流。
+- `providers.py` Gemini / Claude / Qwen / OpenAI 兼容外部模型适配器（SSE 流式、密钥本机保存）。
 - `tests/` 离线回归测试（不调用真实模型，除已标注的集成验证需手动）。
 - `TOOLBOX.md`、`WORKFLOWS.md` 功能细节。
 - `provider-defaults/`、`router/` 为随项目保存的配置文件与本地路由资源；提交前请按需检查更新。

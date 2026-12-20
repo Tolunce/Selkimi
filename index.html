@@ -4,6 +4,7 @@
 <div class="caption">任务列表 <b id="num"></b></div><div id="list"></div>
 <nav><button id="workflows"><i data-i="flow"></i>工作流 <small id="workflowCount"></small></button>
 <button id="toolbox"><i data-i="tool"></i>工具箱 <small id="toolCount"></small></button>
+<button id="apiModels">API 模型 <small id="apiCount"></small></button>
 <button id="skills"><i data-i="cube"></i>技能库 <small id="count"></small></button>
 <button id="vms"><i data-i="monitor"></i>虚拟机 <small id="vmCount"></small></button>
 <button id="help"><i data-i="help"></i>使用说明</button><button id="language">🌐 语言</button></nav>
@@ -12,7 +13,7 @@
 <main><section><div class="bar"><button id="rename"></button><span id="status"></span><div class="grow"></div><button id="export" title="导出对话"></button><button id="del" title="删除任务"></button><button id="side" title="查看进度"></button></div>
 <div id="scroll"><div id="feed"></div></div>
 <div class="bottom">
-<div id="modes"><button data-m="auto">自动</button><button data-m="gpt">GPT</button><button data-m="ds">DS</button><button data-m="team">协作</button><button id="modelPicker" type="button">切换模型 ▾</button><span id="explain"></span></div>
+<div id="modes"><button data-m="auto">自动</button><button data-m="gpt">GPT</button><button data-m="ds">DS</button><button data-m="team">协作</button><button data-m="external">外部</button><button id="modelPicker" type="button">切换模型 ▾</button><span id="explain"></span></div>
 <div class="composer"><div id="tags"></div><button id="pickImage" hidden>选择本轮图片</button>
 <textarea id="msg" rows="3" maxlength="20000" placeholder="描述你的任务，或粘贴需要处理的材料…"></textarea>
 <div class="tools"><button id="attach" title="导入 UTF-8 文本"></button><button id="choose"><i data-i="cube"></i>技能</button><button id="pick"><i data-i="folder"></i>项目与权限</button><span id="scopeBadge" class="chip" hidden></span><div class="grow"></div><button id="goal" type="button" role="checkbox" aria-checked="false" title="勾选后，点击发送将启动持续目标（自动多轮推进）">目标</button><button id="send" title="发送"></button></div></div>

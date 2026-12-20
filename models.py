@@ -13,6 +13,7 @@ import engines
 import reasoning
 import resources
 import vision
+import providers
 
 prefs_file = resources.DATA / "model-access.json"
 lock = threading.RLock()
@@ -112,6 +113,7 @@ def options():
     return {"gpt":available,
             "gptEfforts":{name:[e for e in reasoning.GPT_EFFORTS if e in cached_efforts.get(name,reasoning.GPT_EFFORTS)] for name in available},
             "ds":engines.DS_MODELS,"dsEfforts":list(reasoning.DS_EFFORTS),
+            "external":providers.catalog(),
             "local":discover(),"allowed":prefs["allowed"],"error":error}
 
 def gpt_efforts_for(model=None):
@@ -125,7 +127,7 @@ def gpt_efforts_for(model=None):
     return [name for name in reasoning.GPT_EFFORTS if not cached or name in union]
 
 def validate(mode,gpt,ds,local_id,gpt_effort="auto",ds_effort="auto"):
-    if mode not in ("auto","gpt","ds","local","team") or ds not in engines.DS_MODELS:
+    if mode not in ("auto","gpt","ds","local","team","external") or ds not in engines.DS_MODELS:
         raise ValueError("请选择有效的模式和模型")
     if gpt_effort!="auto" and gpt_effort not in reasoning.GPT_EFFORTS:
         raise ValueError("请选择有效的 GPT 思考深度")

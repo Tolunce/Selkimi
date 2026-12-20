@@ -16,6 +16,7 @@ import workflows as W
 import toolbox as TB
 import models
 import language_pref
+import providers
 
 HERE=Path(__file__).resolve().parent
 KEY=secrets.token_urlsafe(32)
@@ -68,6 +69,8 @@ def api(d):
         out=J.state(tid);out["uiRevision"]=ui_revision();out["language"]=language_pref.get();return out
     if op=="language":return language_pref.get()
     if op=="setLanguage":return language_pref.set(d.get("ui"),d.get("reply"))
+    if op=="externalConfig":return providers.admin()
+    if op=="saveExternalConfig":return providers.save_config(d.get("providers") or [])
     if op=="models":return models.options()
     if op=="modelAccess":
         models.grant(d["allowed"],d.get("port"))
@@ -141,11 +144,13 @@ def api(d):
         if tid in J.active and op not in ("mode","modelChoice","gptAutoResume"):raise ValueError("请等待当前任务结束或先停止。")
         if op in ("mode","modelChoice") and (tid in J.active or t.get("goalRun")):
             choice=d["mode"] if op=="modelChoice" else d["value"]
-            if choice not in ("auto","team","ds","gpt"):raise ValueError("本机模式仅支持新对话消息")
+            if choice not in ("auto","team","ds","gpt","external"):raise ValueError("本机模式仅支持新对话消息")
             if op=="modelChoice":
                 ge=d.get("gptEffort",t.get("gptEffort","auto")); de=d.get("dsEffort",t.get("dsEffort","auto"))
                 models.validate(choice,d["gpt"],d["ds"],d["local"],ge,de)
-                t.update(gptModel=d["gpt"],dsModel=d["ds"],localModel=d["local"],gptEffort=ge,dsEffort=de)
+                ext=d.get("extModel",t.get("extModel",""))
+                if ext and ext not in {x["id"] for x in providers.catalog()}:raise ValueError("外部模型配置已变化，请重新选择")
+                t.update(gptModel=d["gpt"],dsModel=d["ds"],localModel=d["local"],gptEffort=ge,dsEffort=de,extModel=ext)
             t.update(mode=choice,liveMode=choice)
             J.save(t)
             return True
@@ -182,7 +187,9 @@ def api(d):
         elif op=="modelChoice":
             ge=d.get("gptEffort",t.get("gptEffort","auto")); de=d.get("dsEffort",t.get("dsEffort","auto"))
             models.validate(d["mode"],d["gpt"],d["ds"],d["local"],ge,de)
-            t.update(mode=d["mode"],gptModel=d["gpt"],dsModel=d["ds"],localModel=d["local"],gptEffort=ge,dsEffort=de)
+            ext=d.get("extModel",t.get("extModel",""))
+            if ext and ext not in {x["id"] for x in providers.catalog()}:raise ValueError("外部模型配置已变化，请重新选择")
+            t.update(mode=d["mode"],gptModel=d["gpt"],dsModel=d["ds"],localModel=d["local"],gptEffort=ge,dsEffort=de,extModel=ext)
         elif op=="pick":t["project"]=str(root)
         elif op=="setProject":
             selected=d.get("path","")
@@ -196,7 +203,7 @@ def api(d):
             t["access"]="full" if d.get("access")=="full" else "manual"
             pending_projects.pop(tid,None)
         elif op=="detach":t["project"]="";t.pop("checkpoint",None);t["error"]=""
-        elif op=="mode" and d["value"] in ("auto","gpt","ds","team"):t["mode"]=d["value"]
+        elif op=="mode" and d["value"] in ("auto","gpt","ds","team","external"):t["mode"]=d["value"]
         elif op=="select":t["skills"]=d["value"][:3]
         elif op=="undo" and t["changes"]:
             lastchange=t["changes"][-1];P.undo(lastchange);t["changes"].pop()

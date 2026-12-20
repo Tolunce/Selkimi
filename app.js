@@ -21,7 +21,9 @@ for(const [k,v] of Object.entries({export:'export',del:'del',attach:'clip',side:
 const key=location.hash.slice(1)||sessionStorage.keyDesk
 sessionStorage.keyDesk=key;history.replaceState(null,'','/')
 let projectScope='none',authorizedRoot='';
-let visibleRows=75;let id='',t=null,metrics={},busy=false,mode='auto',library=[],chosen=[],lastFeed='',draft={},epoch=0,sending=false,lastRea=null
+let visibleRows=75;let id='',t=null,metrics={},busy=false,mode='auto',library=[],chosen=[],lastFeed='',draft={},epoch=0,lastRea=null
+const sending=new Set()
+const editor=$('msg')
 let pendingWorkflow=null,wfList=[],wfDraft=null,wfSel=null,wfTab='natural',wfNotice='',wfBusy=false,wfNatural='',wfSeq=0
 let toolInfo=null,toolSel='',toolArgs='{}',toolResult='',toolBusy=false
 let uiLang='zh',replyLang='auto'
@@ -414,7 +416,7 @@ function render(d){
  if(uiLang==='en'&&x.title==='新任务')$('rename').querySelector('span').textContent='New task'
  if(authorizedRoot!==x.project){projectScope='none';authorizedRoot=''}
  $('scopeBadge').hidden=false;$('scopeBadge').classList.toggle('full',projectScope==='none'&&x.access!=='manual');$('scopeBadge').innerText=projectScope==='none'?(x.access==='manual'?'手动权限':'完全访问'):projectScope==='write'?'审后写入':'仅检索'
- $('send').innerHTML=ico(busy?'stop':'send');$('send').style.background=busy?'#c64c44':'';$('send').title=busy?'停止':'发送'
+ updateSendButton()
  for(let n of ['pick','rename','del'])$(n).disabled=busy
  modes();showFeed(x)
  let a=x.steps,n=a.filter(s=>s.state==='已完成').length
@@ -430,9 +432,10 @@ function render(d){
   '<li><strong>'+esc(item.title)+'</strong>'+(item.file?'<code>'+esc(item.file)+'</code>':'')+'<small>验收 · '+esc(item.check)+'</small></li>').join('')+'</ol>'+
   (proposal.missing?'<p>待确认 · '+esc(proposal.missing)+'</p>':'')+'</div>':''
  const stages=a.map((s,i)=>'<div class="step '+(s.state==='已完成'?'done':s.state==='进行中'?'run':'')+'"><span class="dot">'+(s.state==='已完成'?'✓':i+1)+'</span><div><strong>'+esc(s.title)+'</strong>'+(s.instruction?'<small class="detail">'+esc(s.instruction)+'</small>':'')+'<span class="chip">'+esc(s.who)+'</span><small>'+esc(s.state)+'</small></div></div>').join('')
- $('send').disabled=!!x.goalRun&&!busy
  $('goal').innerText=x.goalRun?'停止目标':'持续目标'
- $('msg').placeholder=uiLang==='en'?(goalSelected?'Describe the goal':'Enter a task or paste text'):(goalSelected?'输入持续目标':'输入任务或粘贴文本')
+ const hint=busy?(uiLang==='en'?'Write a draft while the task runs':'任务运行中，可先写下一条'):uiLang==='en'?(goalSelected?'Describe the goal':'Enter a task or paste text'):(goalSelected?'输入持续目标':'输入任务或粘贴文本')
+ if(editor.placeholder!==hint)editor.placeholder=hint
+ $('privacy').nextElementSibling.textContent=busy?(uiLang==='en'?'Send when the task finishes':'任务结束后可发送'):'Enter 发送　 Shift + Enter 换行'
  $('privacy').textContent=goalSelected||x.goalRun?'多轮运行会持续消耗额度':'发送前请移除敏感信息'
  $('goal').disabled=busy&&!x.goalRun
  $('goal').setAttribute('aria-checked',(x.goalRun||(!busy&&goalSelected))?'true':'false')
@@ -463,7 +466,7 @@ function checkUiRevision(d){
  if(!d.uiRevision)return
  if(!seenUiRevision){seenUiRevision=d.uiRevision;return}
  if(d.uiRevision!==seenUiRevision){seenUiRevision=d.uiRevision;updatePending=true}
- if(updatePending&&!busy&&!sending&&!document.querySelector('dialog[open]')){
+ if(updatePending&&!busy&&!sending.size&&!composing&&!document.querySelector('dialog[open]')){
   updatePending=false
   try{sessionStorage.setItem('tolunce-reload-draft',JSON.stringify({id,msg:$('msg').value,draft}))}catch(e){}
   location.reload()
@@ -487,16 +490,86 @@ let pollTimer=null
 function schedulePoll(){if(pollTimer)clearTimeout(pollTimer);pollTimer=setTimeout(poll,busy?360:2500)}
 async function sync(){const n=++epoch;try{let d=await api('state');if(n===epoch)render(d)}catch(e){$('live').innerText='请从桌面重新打开'}finally{schedulePoll()}}
 async function poll(){await sync()}
-function switchTo(k){if(narrow.matches||panelChoice===true)panelChoice=null;draft[id]=$('msg').value;id=k;$('msg').value=draft[id]||'';projectScope='none';authorizedRoot='';pendingWorkflow=null;goalSelected=false;sync()}
-async function send(goal=false){
- if(sending||!t||(!busy&&t.goalRun))return
- if(busy){await api('stop');return sync()}
- let text=$('msg').value.trim();if(!text)return $('msg').focus()
- const write=projectScope==='write'
- sending=true
- try{await api('send',{text,goal,mode:!goal&&projectScope==='none'?mode:'team',skills:chosen,write,projectScope,authorizedRoot,workflowId:!goal&&pendingWorkflow?pendingWorkflow.id:undefined});$('msg').value='';projectScope='none';authorizedRoot='';goalSelected=false;await sync()}finally{sending=false}
+function focusEditor(){
+ if(!document.querySelector('dialog[open]'))editor.focus({preventScroll:true})
 }
-$('goal').onclick=async()=>{if(t?.goalRun){await api('stop');goalSelected=false;return sync()}if(busy)return;goalSelected=!goalSelected;await sync()};$('send').onclick=()=>send(goalSelected&&!t?.goalRun);$('msg').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!busy)send(goalSelected&&!t?.goalRun)}}
+function switchTo(k){
+ if(narrow.matches||panelChoice===true)panelChoice=null
+ draft[id]=editor.value
+ id=k
+ editor.value=draft[id]||''
+ projectScope='none';authorizedRoot='';pendingWorkflow=null;goalSelected=false
+ focusEditor()
+ sync()
+}
+function updateSendButton(){
+ const pending=sending.has(id)
+ const btn=$('send')
+ btn.disabled=pending
+ btn.title=pending?(uiLang==='en'?'Sending…':'发送中…'):trText(busy?'停止':'发送')
+ btn.setAttribute('aria-label',btn.title)
+ btn.style.background=busy?'#c64c44':''
+ set('send',pending?'…':ico(busy?'stop':'send'))
+}
+async function send(goal=false){
+ focusEditor()
+ const task=id
+ if(!t||t.id!==task)return note(uiLang==='en'?'Waiting for the local service':'正在连接本地服务，请稍后再试')
+ if(sending.has(task))return note(uiLang==='en'?'Sending…':'上一条正在发送')
+ if(busy)return note(uiLang==='en'?'Send when the task finishes':'任务结束后可发送')
+ const raw=editor.value,text=raw.trim()
+ if(!text)return
+ if(t.goalRun){
+  const en=uiLang==='en'
+  if(!await confirmAction(en?'End the current goal?':'结束当前持续目标？',en?'Sending this message ends the current goal. Changes already made will be kept.':'发送新消息会结束当前目标，已完成的修改会保留。',en?'End and send':'结束并发送',true))return
+  if(task!==id||busy||editor.value!==raw)return
+  focusEditor()
+ }
+ const request={id:task,text,goal,mode:!goal&&projectScope==='none'?mode:'team',skills:chosen,write:projectScope==='write',projectScope,authorizedRoot,workflowId:!goal&&pendingWorkflow?pendingWorkflow.id:undefined}
+ sending.add(task)
+ updateSendButton()
+ // Clear only this submission, before the network wait. Subsequent typing is a new draft.
+ editor.value=''
+ delete draft[task]
+ try{
+  await api('send',request)
+  if(id===task){
+   projectScope='none';authorizedRoot='';goalSelected=false
+  }
+ }catch(error){
+  // Keep the rejected message with its original task, even after switching chats.
+  if(id===task){
+   editor.setRangeText(raw+(editor.value?'\n':''),0,0,'preserve')
+   if(editor.value===raw)editor.setSelectionRange(raw.length,raw.length)
+  }else{
+   draft[task]=raw+(draft[task]?'\n'+draft[task]:'')
+  }
+  note(error.message||String(error))
+ }finally{
+  if(id===task)await sync()
+  sending.delete(task)
+  if(id===task)updateSendButton()
+ }
+}
+$('goal').onclick=async()=>{
+ if(t?.goalRun){await api('stop');goalSelected=false;focusEditor();return sync()}
+ if(busy)return
+ goalSelected=!goalSelected;focusEditor();await sync()
+}
+$('send').onclick=async()=>{
+ focusEditor()
+ if(t&&id===t.id&&busy&&!sending.has(id)){await api('stop');return sync()}
+ return send(goalSelected&&!t?.goalRun)
+}
+let composing=false
+if(document.activeElement===document.body)focusEditor()
+editor.oncompositionstart=()=>{composing=true}
+editor.oncompositionend=()=>{composing=false}
+editor.onkeydown=e=>{
+ if(e.key!=='Enter'||e.shiftKey||e.isComposing||composing||e.keyCode===229)return
+ e.preventDefault()
+ if(!e.repeat)send(goalSelected&&!t?.goalRun)
+}
 $('new').onclick=async()=>switchTo(await api('new'))
 document.onkeydown=e=>{if(e.ctrlKey&&e.key==='k'&&!document.querySelector('dialog[open]')){e.preventDefault();$('new').click()}}
 function confirmAction(title,body,action,warning=false){
@@ -615,9 +688,9 @@ document.addEventListener('click',async e=>{
  if(a==='pick')return $('pick').click()
  if(a==='refresh'){el.disabled=true;setTimeout(()=>el.disabled=false,6000);note('正在刷新额度和系统状态');await api('refresh')}
  if(a==='copy'){await navigator.clipboard.writeText(t.messages[v].text);return note('已复制')}
- if(a==='reuse')$('msg').value=t.messages.findLast(m=>m.who==='我')?.text||''
+ if(a==='reuse'){editor.value=t.messages.findLast(m=>m.who==='我')?.text||'';focusEditor()}
  if(a==='toSSH')return vmPanel(t.messages[v].text)
- if(a==='stop'||a==='detach'||a==='folder'){await api(a);if(a==='detach'){projectScope='none';authorizedRoot=''}}
+ if(a==='stop'||a==='detach'||a==='folder'){if(a==='stop')focusEditor();await api(a);if(a==='detach'){projectScope='none';authorizedRoot=''}}
  if(a==='package')await api('package',{package:v})
  if(a==='continueGoal'){await api(a);return sync()}
  if(a==='previewPlan'){el.disabled=true;try{await api('previewPlan');await sync()}finally{el.disabled=false};return}

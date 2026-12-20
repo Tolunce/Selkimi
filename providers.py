@@ -88,7 +88,9 @@ def save_config(updates):
             raise ValueError("未知的 API 模型提供方")
         c = cfg[pid]
         base = str(u.get("baseUrl", c["baseUrl"])).strip()
-        if base and not (base.startswith("https://") or base.startswith("http://127.0.0.1") or base.startswith("http://localhost")):
+        url=urllib.parse.urlsplit(base)
+        if base and (not url.hostname or url.username or url.password or url.query or url.fragment or
+                     not (url.scheme=="https" or (url.scheme=="http" and url.hostname in ("127.0.0.1","localhost","::1")))):
             raise ValueError("Base URL 必须是 https:// 或本机 http:// 地址")
         c["baseUrl"] = base
         models = u.get("modelsText", "\n".join(c["models"]))

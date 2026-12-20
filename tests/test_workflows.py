@@ -31,7 +31,7 @@ class WorkflowDefinitions(unittest.TestCase):
 
     def test_builtins_seed_and_validate(self):
         items = workflows.load_all()
-        self.assertEqual([x["id"] for x in items], ["builtin-review-loop", "builtin-quick-pair", "builtin-agent-teams"])
+        self.assertEqual([x["id"] for x in items], ["builtin-review-loop", "builtin-quick-pair", "builtin-agent-teams", "builtin-long-horizon"])
         for item in items:
             normalized = workflows.normalize(item)
             self.assertEqual(normalized["id"], item["id"])

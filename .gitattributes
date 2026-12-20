@@ -1,0 +1,2 @@
+# Keep the upstream skill bundle byte-stable across Windows checkouts.
+bundled_skills/** -text -whitespace

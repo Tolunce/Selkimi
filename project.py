@@ -21,12 +21,12 @@ def file_at(root,rel):
 def inventory(root):
     files=[]
     for parent,dirs,names in os.walk(root):
-        dirs[:]=[n for n in dirs if valid(n+"/a.py") and not (Path(parent)/n).is_junction() and not (Path(parent)/n).is_symlink()]
+        dirs[:]=[n for n in dirs if valid(n+"/a.py") and not (Path(parent)/n).is_junction() and not (Path(parent)/n).is_symlink() and not (Path(parent)/n/".git").exists()]
         for name in names:
             p=Path(parent)/name
             s=p.relative_to(root).as_posix()
-            if valid(s) and not p.is_symlink() and p.stat().st_size<=8000000:files.append(s)
-            
+            if valid(s) and not p.is_symlink() and p.is_file() and p.stat().st_nlink==1 and p.stat().st_size<=8000000:files.append(s)
+
     return files
 def inputs(root,files):
     before={}
@@ -35,7 +35,7 @@ def inputs(root,files):
         if p.exists() and p.stat().st_size>8000000:raise ValueError("请拆分过大的项目文件 "+name)
         before[name]=p.read_bytes() if p.exists() else None
     body={k:None if v is None else v.decode("utf-8-sig").replace("\r\n","\n") for k,v in before.items()}
-    if SENSITIVE.search(json.dumps(body,ensure_ascii=False)):raise ValueError("项目文件疑似含敏感信息，未交给 DS")
+    if SENSITIVE.search(json.dumps(body,ensure_ascii=False)):raise ValueError("项目文件疑似含敏感信息，未发给群成员")
     return before,body
 def parse(s):
     s=re.sub(r"^"+chr(96)+r"{3}\w*\s*|\s*"+chr(96)+r"{3}$","",s.strip())
@@ -115,4 +115,3 @@ def undo(record):
         p=file_at(root,rel)
         if not p.is_file() or digest(p.read_bytes())!=h:raise ValueError("文件已变化，为保护后续修改没有撤回。")
     for rel,(b,h) in d["files"].items():transfer(root,rel,base64.b64decode(b) if b is not None else None)
-

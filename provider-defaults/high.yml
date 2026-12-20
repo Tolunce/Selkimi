@@ -10,7 +10,7 @@
     retryPolicy: {mode: normal, maxRetries: 0}
 - id: system-prompt
   config:
-    personaPrefix: "You process only the supplied text. Do not use tools. Return the requested answer directly."
+    personaPrefix: "You process only the supplied text. Never run native tools. If the current instruction specifies a group tool text protocol, follow that format exactly. Otherwise return the answer directly."
 - id: tool-pwsh
   disabled: true
 - id: tool-bash

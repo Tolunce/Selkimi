@@ -1,0 +1,84 @@
+﻿{
+    "repository":  "https://github.com/muratcankoylan/Agent-Skills-for-Context-Engineering",
+    "ref":  "main",
+    "commit":  "9f062cad10b9d2d46c0aa4206b025be6bb5a85b1",
+    "fetchedAt":  "2026-12-20T17:15:55.4810062+08:00",
+    "license":  "MIT",
+    "licenseSource":  "https://github.com/muratcankoylan/Agent-Skills-for-Context-Engineering/blob/9f062cad10b9d2d46c0aa4206b025be6bb5a85b1/LICENSE",
+    "skills":  [
+                   "long-horizon-prompting",
+                   "context-compression",
+                   "memory-systems",
+                   "filesystem-context"
+               ],
+    "files":  [
+                  {
+                      "path":  "skills/long-horizon-prompting/SKILL.md",
+                      "bytes":  33489
+                  },
+                  {
+                      "path":  "skills/long-horizon-prompting/references/cdc-prompt-annotated.md",
+                      "bytes":  10680
+                  },
+                  {
+                      "path":  "skills/long-horizon-prompting/references/mass-handoff-contracts.md",
+                      "bytes":  10802
+                  },
+                  {
+                      "path":  "skills/long-horizon-prompting/references/research-evidence.md",
+                      "bytes":  12165
+                  },
+                  {
+                      "path":  "skills/long-horizon-prompting/references/task-brief-template.md",
+                      "bytes":  11472
+                  },
+                  {
+                      "path":  "skills/long-horizon-prompting/references/vendor-guidance.md",
+                      "bytes":  10737
+                  },
+                  {
+                      "path":  "skills/context-compression/SKILL.md",
+                      "bytes":  18798
+                  },
+                  {
+                      "path":  "skills/context-compression/references/evaluation-framework.md",
+                      "bytes":  8449
+                  },
+                  {
+                      "path":  "skills/context-compression/scripts/compression_evaluator.py",
+                      "bytes":  30303
+                  },
+                  {
+                      "path":  "skills/context-compression/tests/test_compression_evaluator.py",
+                      "bytes":  2095
+                  },
+                  {
+                      "path":  "skills/memory-systems/SKILL.md",
+                      "bytes":  16554
+                  },
+                  {
+                      "path":  "skills/memory-systems/references/implementation.md",
+                      "bytes":  18178
+                  },
+                  {
+                      "path":  "skills/memory-systems/scripts/memory_store.py",
+                      "bytes":  21255
+                  },
+                  {
+                      "path":  "skills/filesystem-context/SKILL.md",
+                      "bytes":  16138
+                  },
+                  {
+                      "path":  "skills/filesystem-context/references/implementation-patterns.md",
+                      "bytes":  18228
+                  },
+                  {
+                      "path":  "skills/filesystem-context/scripts/filesystem_context.py",
+                      "bytes":  15086
+                  },
+                  {
+                      "path":  "LICENSE",
+                      "bytes":  1103
+                  }
+              ]
+}

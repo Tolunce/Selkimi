@@ -34,6 +34,8 @@ from pathlib import Path
 import chat_cards
 import resources as R
 import engines as E
+import longterm
+import interjection
 
 DEFAULT_ROOT = Path(__file__).resolve().parent.parent
 AUDIT = R.DATA / "toolbox-audit.jsonl"
@@ -397,26 +399,118 @@ def _skill_search(args, task):
     lines=["技能库共 "+str(len(R.skills))+" 个。匹配 "+str(len(hits))+" 个："]
     for h in hits:
         lines.append("- "+(h.get("name") or "")+" [id="+(h.get("id") or "")+"] ("+str(h.get("source") or "")+") "+str(h.get("desc") or "")[:350])
-    return _ok("\n".join(lines), summary=str(len(hits))+" 个匹配")
+    lines.append("加载方式：skill_load(id=\"<上面的 id>\", offset=0)。长技能按返回的分页提示继续读到末尾。")
+    return _ok(R.model_safe_skill_text("\n".join(lines)), summary=str(len(hits))+" 个匹配")
 
+SKILL_LOAD_CHARS = 16000
+
+def _resolve_skill_id(args):
+    key=str(args.get("id") or "").strip()
+    name=str(args.get("name") or "").strip()
+    if key:
+        if key not in R.skills:
+            raise ValueError("未找到该技能 id；请先调用 skill_search 查询技能 id")
+        return key
+    if not name:
+        raise ValueError("需要 id 或 name；建议使用 skill_search 返回的 id")
+    low=name.lower()
+    exact=[sid for sid,s in R.skills.items() if str(s.get("name","")).strip().lower()==low]
+    candidates=exact or [sid for sid,s in R.skills.items() if low in str(s.get("name","")).lower()]
+    if len(candidates)==1:
+        return candidates[0]
+    if not candidates:
+        raise ValueError("未找到名称包含「"+name[:80]+"」的技能；请先调用 skill_search")
+    rows=[]
+    for sid in candidates[:8]:
+        s=R.skills[sid]
+        rows.append("[id="+sid+"] "+str(s.get("name") or "")+"（"+str(s.get("source") or "")+"）: "+str(s.get("desc") or "")[:120])
+    raise ValueError("名称「"+name[:80]+"」对应 "+str(len(candidates))+" 个技能，请改用 id 精确加载："+"；".join(rows))
 
 def _skill_load(args, task):
     if not R.skills:
         R.scan()
-    key=str(args.get("id") or "").strip()
-    name=str(args.get("name") or "").strip()
-    if not key and name:
-        low=name.lower()
-        hit=next((s for s in R.skills.values() if str(s.get("name","")).lower()==low),None)
-        if hit is None:
-            hit=next((s for s in R.skills.values() if low in str(s.get("name","")).lower()),None)
-        if hit:key=hit["id"]
-    if key not in R.skills:
-        raise ValueError("未找到该技能；请先调用 skill_search 查询名称或 id")
+    key=_resolve_skill_id(args)
     s=R.skills[key]
-    text=R.content(key)
-    return _ok(_bounded("技能："+s.get("name","")+"\n来源："+s.get("source","")+"\n说明："+str(s.get("desc",""))+"\n\n"+text,12000),
-               summary=s.get("name",""), skill_id=key)
+    raw=R.content(key)
+    total=len(raw)
+    try:offset=int(args.get("offset") or 0)
+    except (TypeError,ValueError):raise ValueError("offset 须为整数（从 0 开始）")
+    try:limit=int(args.get("limit") or SKILL_LOAD_CHARS)
+    except (TypeError,ValueError):raise ValueError("limit 须为整数")
+    offset=max(0,min(offset,total))
+    limit=max(200,min(limit,SKILL_LOAD_CHARS))
+    end=min(total,offset+limit)
+    # Redact only credential-looking examples so DS's transport check accepts
+    # the static skill text. Raw content remains available to the local viewer.
+    chunk=R.model_safe_skill_text(raw[offset:end])
+    desc=R.model_safe_skill_text(str(s.get("desc") or ""))[:600]
+    header=("技能："+str(s.get("name",""))+"\n技能 id："+key+"\n来源："+str(s.get("source",""))+
+            "\n路径："+str(s.get("path",""))+"\n总字符："+str(total)+" · 本次范围："+str(offset)+"–"+str(end)+" / "+str(total))
+    if offset==0 and desc:header+="\n说明："+desc
+    body=header+"\n\n--- SKILL.md 原文 ---\n"+chunk
+    if end<total:
+        body+="\n\n--- 分页：还有 "+str(total-end)+" 字符。请继续调用 skill_load(id=\""+key+"\", offset="+str(end)+") 读取下一段；读完全部前不要开始执行该技能。 ---"
+    elif offset>0:
+        body+="\n\n--- 已读到技能末尾。请按该技能的步骤完成任务。 ---"
+    else:
+        body+="\n\n--- 技能全文结束。请按该技能的步骤完成任务。 ---"
+    summary=str(s.get("name",""))+" · "+str(offset)+"–"+str(end)+"/"+str(total)
+    return _ok(body, summary=summary, skill_id=key, total_chars=total, offset=offset,
+               next_offset=(end if end<total else None))
+
+
+def _lh_context(args, task):
+    summary=(task or {}).get("longHorizon") or {}
+    rid=str(summary.get("runId") or "")
+    if not rid:
+        return _ok("当前任务没有长程运行档案。", summary="无")
+    run=longterm.load_run(str((task or {}).get("id") or ""),rid)
+    handoff=(run.dir/"handoff.md").read_text(encoding="utf-8",errors="replace")
+    ledger=run.ledger()[-12:]
+    lines=["长程运行 "+rid+" · 状态 "+str(run.meta.get("status") or "")+" · 第 "+str(run.meta.get("round") or 1)+" 轮",
+           "档案目录："+str(run.dir), "", handoff]
+    if ledger:
+        lines+=["","最近验收账本："]
+        for row in ledger:
+            lines.append("- R"+str(row.get("round",0))+" "+str(row.get("status",""))+"："+str(row.get("summary",""))+"（"+str(row.get("evidence",""))+"）")
+    return _ok(_bounded("\n".join(lines),14000), summary="交接摘要 "+str(len(handoff))+" 字符")
+
+
+def _lh_memory_search(args, task):
+    query=str(args.get("query") or "").strip()
+    try:limit=max(1,min(12,int(args.get("limit",5))))
+    except (TypeError,ValueError):limit=5
+    if not isinstance(task,dict) or not task.get("id"):
+        return _ok("没有当前任务，无法限定长期记忆范围。", summary="0 条")
+    hits=longterm.memory_search(task,query,limit)
+    if not hits:
+        return _ok("没有匹配的当前有效长期记忆。", summary="0 条")
+    lines=["长期记忆 "+str(len(hits))+" 条（只含当前有效记录；同一键的旧记录已标为失效）："]
+    for item in hits:
+        lines.append("- ["+str(item.get("kind","fact"))+"] "+str(item.get("text",""))+
+                     "（证据："+str(item.get("evidence") or item.get("runId") or "本地记忆")+"；记录 "+str(item.get("id",""))+"）")
+    return _ok(_bounded("\n".join(lines),9000), summary=str(len(hits))+" 条", memoryIds=[x.get("id") for x in hits])
+
+
+def _lh_memory_write(args, task):
+    if not isinstance(task,dict) or not task.get("id"):
+        raise ValueError("需要当前任务上下文才能写长期记忆")
+    text=str(args.get("text") or "").strip()
+    if not text:
+        raise ValueError("text 不能为空：写下跨会话仍需保留的事实、决定或教训")
+    if len(text)>1600:
+        raise ValueError("text 最多 1600 字符；只记长期有用的事实，不要粘贴大段日志")
+    if E.flash.SENSITIVE.search(text):
+        raise ValueError("疑似敏感内容，不写入长期记忆")
+    kind=str(args.get("kind") or "fact").strip().lower()
+    if kind not in ("fact","decision","preference","pitfall","lesson"):
+        kind="fact"
+    scope=str(args.get("scope") or "auto").strip().lower()
+    if scope not in ("auto","project","task"):
+        scope="auto"
+    entry=longterm.memory_write(task,text,kind=kind,key=str(args.get("key") or ""),scope=scope,evidence="agent-tool")
+    return _ok("已记住 ["+entry["kind"]+"] "+entry["text"]+"（记录 "+entry["id"]+"；同级同键旧记录已失效）",
+               summary=entry["text"][:120], memoryId=entry["id"])
 
 
 # ---------- runtime discovery ----------
@@ -557,11 +651,34 @@ TOOL_SPECS = {
         "run": _skill_search, "log": True,
     },
     "skill_load": {
-        "title": "加载技能说明", "category": "技能", "description": "读取一个内部 skill 的完整 SKILL.md 内容（技能 id 或名称）。读取后按该技能的步骤/工具完成任务。",
-        "prompt": "id（可由 skill_search 得到）或 name；二者至少一个",
-        "args_help": "id='45415c3754fd2381' 或 name='office'",
-        "inputSchema": _schema({"id": {"type": "string"}, "name": {"type": "string"}}),
+        "title": "加载技能说明", "category": "技能", "description": "按 skill_search 返回的 id 读取一个内部 skill 的 SKILL.md 原文；长技能分页，按返回的 next offset 继续读到末尾。读取后按该技能的步骤/工具完成任务。",
+        "prompt": "id（优先，由 skill_search 得到）或仅在不重名时用 name；offset 可选字符偏移（默认 0）；limit 可选（最大 16000）",
+        "args_help": "id='45415c3754fd2381', offset=0",
+        "inputSchema": _schema({"id": {"type": "string"}, "name": {"type": "string"},
+                                "offset": {"type": "integer", "minimum": 0},
+                                "limit": {"type": "integer", "minimum": 200, "maximum": 16000}}),
         "run": _skill_load, "log": True,
+    },
+    "lh_context": {
+        "title": "读取长程交接", "category": "长程", "description": "读取当前长程运行的锚定交接摘要 handoff.md 与最近验收账本；不重复加载全部历史原文。",
+        "prompt": "无参数。需要已开启长程上下文的当前任务；细节可按返回的文件引用用 fs_read / fs_search 按需读取。",
+        "args_help": "{}",
+        "inputSchema": _schema(), "run": _lh_context, "log": True,
+    },
+    "lh_memory_search": {
+        "title": "搜索长程记忆", "category": "长程", "description": "按关键词检索当前项目/任务内仍有效的跨会话长期记忆（失效的旧记录不会返回）。",
+        "prompt": "query 关键词（中英文均可）；limit 可选，默认 5（1–12）",
+        "args_help": "query='验收标准 数据口径', limit=5",
+        "inputSchema": _schema({"query": {"type": "string"}, "limit": {"type": "integer", "minimum": 1, "maximum": 12}}, ["query"]),
+        "run": _lh_memory_search, "log": True,
+    },
+    "lh_memory_write": {
+        "title": "写入长程记忆", "category": "长程", "description": "保存跨轮次/跨任务仍有用的事实、决定、偏好或教训；同范围同 key 的旧记录标记为失效而不删除历史。不要粘贴大段日志。",
+        "prompt": "text 必填（≤1600 字）；kind=fact|decision|preference|pitfall|lesson；key 可选（相同 key 用于取代旧值）；scope=auto|project|task",
+        "args_help": "text='验收以真实测试输出为准', kind='decision', key='acceptance-evidence', scope='project'",
+        "inputSchema": _schema({"text": {"type": "string"}, "kind": {"type": "string", "enum": ["fact", "decision", "preference", "pitfall", "lesson"]},
+                                "key": {"type": "string"}, "scope": {"type": "string", "enum": ["auto", "project", "task"]}}, ["text"]),
+        "run": _lh_memory_write, "log": True,
     },
 }
 
@@ -581,7 +698,7 @@ def toolbox_info():
 def _summarize_args(name, args):
     if not isinstance(args, dict):
         return ""
-    for key in ("path", "name", "pattern", "command"):
+    for key in ("path", "name", "pattern", "command", "query", "id"):
         if key in args:
             return str(args[key])[:220]
     return ""
@@ -686,10 +803,18 @@ def _tool_prompt(task, actor=""):
         "- run_python：执行 Python，code, cwd?, timeout_sec=60",
         "- run_tool：直接运行 python/node/git/bash/ffmpeg/gh，name, args=[...], cwd?, timeout_sec=120",
         "- rea_inspect：REA 静态检查单文件，path",
-        "- skill_search / skill_load：搜技能库（query, limit=8）/ 读技能全文（id 或 name）",
+        "- skill_search：搜技能库，query, limit=8；skill_load：用返回的 id 读原文，offset 从 0 开始，单次最多 16000 字符，长技能必须按结果里的 offset 继续读到末尾",
+        "- lh_context：读当前长程交接摘要（无参数）",
+        "- lh_memory_search：搜当前项目/任务的长期记忆（query, limit=5）",
+        "- lh_memory_write：保存长期事实/决定/偏好/教训（text, kind, key?, scope=auto|project|task）",
     ]
     lines.append("默认目录：" + str(root) + "；角色：" + (actor or "智能体"))
     lines.append("系统会按任务自动匹配本地 skill；未匹配时可按需 skill_search → skill_load，不要问用户选哪个技能。")
+    if isinstance(task, dict) and task.get("longHorizon"):
+        lines.append("当前任务已开启长程上下文：优先信任注入的任务契约与锚定交接摘要；完整原文与工具记录在档案目录，按需用 fs_read / fs_search 读取，不要要求用户重发全部历史。")
+    steering=interjection.delivered_block(task)
+    if steering:
+        lines.append(steering)
     return "\n".join(lines)
 
 
@@ -895,6 +1020,11 @@ def agent_loop(task, prompt, invoke, cancel, *, stream=None, reset=None, max_cal
     final answer to ``stream`` and returns ``(text, merged_usage, *extras)``.
     Non-tool structured calls (strict JSON planners/reviewers) still work: if
     the model returns ordinary JSON without name+arguments, it passes through.
+
+    Mid-run user interjections are claimed before every request and again
+    after a final answer.  A message arriving while an answer streams is
+    applied as the very next step of the same call, not after the task ends;
+    already-visible answer text is preserved across any later tool-call reset.
     """
     if not isinstance(prompt, str):
         prompt = str(prompt)
@@ -904,10 +1034,39 @@ def agent_loop(task, prompt, invoke, cancel, *, stream=None, reset=None, max_cal
     working = base
     usage_total = {}
     extras = ()
-    for rnd in range(max_calls + 1):
+    delivered = ""      # text currently visible in the caller's model bubble
+    finalized = ""      # text already delivered before a late-steer continuation
+    tool_rounds = 0
+    steer_rounds = 0
+    max_steer_rounds = 24
+
+    def emit(chunk):
+        nonlocal delivered
+        if not isinstance(chunk, str) or not chunk:
+            return
+        delivered += chunk
+        if stream:
+            stream(chunk)
+
+    def reset_bubble():
+        # A tool-call round normally clears a half-baked prose preamble. After
+        # a late interjection, restore the answer that had already been shown.
+        nonlocal delivered
+        if reset:
+            reset()
+        delivered = finalized
+        if stream and finalized:
+            stream(finalized)
+
+    while True:
         if getattr(cancel, "is_set", lambda: False)():
             raise E.Stopped()
-        gate=_StreamGate(stream,reset)
+        # Next-step steering: pick up instructions that arrived during the
+        # previous model/tool step before assembling this request.
+        instruction = interjection.claim(task)
+        if instruction:
+            working += "\n\n" + instruction
+        gate = _StreamGate(emit, reset_bubble)
         result = invoke(working, gate.push)
         if not isinstance(result, (tuple, list)) or len(result) < 2:
             raise ValueError("模型返回格式无效（缺少文本或用量）")
@@ -915,24 +1074,35 @@ def agent_loop(task, prompt, invoke, cancel, *, stream=None, reset=None, max_cal
         extras = tuple(result[2:])
         usage_total = _merge_usage(usage_total, usage)
         calls = parse_tool_calls(text)
-        if not calls:
-            gate.finish(False)
-            extras = tuple(result[2:])
-            return (text, usage_total, *extras)
-        gate.finish(True)
-        if rnd >= max_calls:
-            raise ValueError("智能体连续调用本地工具超过 " + str(max_calls) + " 次，已停止本轮")
-        blocks=[]
-        for name,args in calls[:max_calls]:
-            result = execute(name, args, task, actor=actor or "智能体")
-            # The model already knows the call; give it the output and ask it to go on.
-            blocks.append("--- 已执行的工具调用 ---\n" + name + " " + json.dumps(args, ensure_ascii=False)[:2000] +
-                          "\n--- 工具结果 ---\n" + _format_result_for_model(result))
-        if len(calls)>max_calls:
-            blocks.append("--- 警告 ---\n本轮返回了 "+str(len(calls))+" 个调用，只执行前 "+str(max_calls)+" 个。")
-        working += ("\n\n"+"\n\n".join(blocks)+
-                    "\n---\n如需继续调用工具，再输出一个新的 <<TOOL_CALL>> 标记（不要用 DSML 或其他格式）；否则请直接输出最终答复。")
-    raise ValueError("智能体工具循环异常结束")
+        if calls:
+            gate.finish(True)
+            if tool_rounds >= max_calls:
+                raise ValueError("智能体连续调用本地工具超过 " + str(max_calls) + " 轮，已停止本轮")
+            tool_rounds += 1
+            blocks = []
+            for name, args in calls[:max_calls]:
+                result = execute(name, args, task, actor=actor or "智能体")
+                # The model already knows the call; give it the output and ask it to go on.
+                blocks.append("--- 已执行的工具调用 ---\n" + name + " " + json.dumps(args, ensure_ascii=False)[:2000] +
+                              "\n--- 工具结果 ---\n" + _format_result_for_model(result))
+            if len(calls) > max_calls:
+                blocks.append("--- 警告 ---\n本轮返回了 " + str(len(calls)) + " 个调用，只执行前 " + str(max_calls) + " 个。")
+            working += ("\n\n" + "\n\n".join(blocks) +
+                        "\n---\n如需继续调用工具，再输出一个新的 <<TOOL_CALL>> 标记（不要用 DSML 或其他格式）；否则请直接输出最终答复。")
+            continue
+        gate.finish(False)
+        # Anything typed while the visible final answer was streaming is the
+        # next step of this same turn.  Leave it pending only for the worker's
+        # continuation fallback if the user floods beyond the bounded limit.
+        instruction = interjection.claim(task)
+        if not instruction:
+            return ((delivered if delivered else text), usage_total, *extras)
+        steer_rounds += 1
+        if steer_rounds > max_steer_rounds:
+            return ((delivered if delivered else text), usage_total, *extras)
+        finalized = delivered
+        working += ("\n\n【你刚刚已经给用户的回复】\n" + str(text) + "\n\n" + instruction +
+                    "\n\n用户的新插话已经生效。请接着刚才的回复继续完成最新要求；不要重复已给出的内容，也不要重头开始。")
 
 
 def run_stdio_mcp():

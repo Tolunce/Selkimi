@@ -226,7 +226,7 @@ class LocalToolboxTests(unittest.TestCase):
         try:
             jobs.save = lambda task: None
             jobs.E.gpt, jobs.E.ds = fake_gpt, fake_ds
-            task = {"id": "toolbox-wf-tmp", "status": "进行中", "project": str(self.root),
+            task = {"id": "toolbox-wf-tmp", "rootIdentity":jobs.G.identity(self.root), "status": "进行中", "project": str(self.root),
                     "messages": [{"who": "我", "text": "读证据并总结", "at": 1}], "steps": [], "events": [],
                     "workflowRun": {"id": wf["id"], "name": wf["name"], "tier": wf["tier"], "definition": wf}}
             outcome = jobs.run_workflow(task, threading.Event())

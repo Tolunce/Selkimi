@@ -12,7 +12,7 @@ import difflib
 import time
 import uuid
 
-DIFF_MAX = 18000
+DIFF_MAX = 160000
 
 
 def _id() -> str:

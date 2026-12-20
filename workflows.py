@@ -41,7 +41,7 @@ def _uid() -> str:
 def builtin_review_loop() -> dict:
     return {
         "id": "builtin-review-loop",
-        "name": "双人回环评审",
+        "name": "分工与复核",
         "description": "GPT 规划 → DS 执行 → GPT 复核；复核写 [PASS] 才结束，写 [REVISE] 则带着意见回到 DS 重做（最多 3 轮）。",
         "tier": "advanced",
         "start": "plan",
@@ -49,7 +49,7 @@ def builtin_review_loop() -> dict:
         "max_steps": 12,
         "nodes": [
             {"id": "plan", "type": "agent", "title": "① GPT 规划", "role": "GPT", "effort": "auto",
-             "prompt": "你是子智能体工作流的规划者。根据用户任务，给出 3–6 条可验收的执行计划与风险；只做规划，不执行。", "x": 20, "y": 40},
+             "prompt": "你是子智能体工作流的规划者。根据用户任务，分清目标、限制、交付物和依赖，再分配工作。", "x": 20, "y": 40},
             {"id": "deliver", "type": "agent", "title": "② DS 执行", "role": "DS", "effort": "auto",
              "prompt": "你是执行工程师。严格按上游规划与用户任务完成本轮工作，给出可直接核对的成果。若材料不足，明确列出缺口，不编造事实。", "x": 250, "y": 40},
             {"id": "review", "type": "agent", "title": "③ GPT 复核", "role": "GPT", "effort": "auto",
@@ -142,25 +142,102 @@ def builtin_agent_teams() -> dict:
     }
 
 
+def builtin_long_horizon() -> dict:
+    """Long-horizon workflow: contract -> worker -> adversarial audit -> gate."""
+    return {
+        "id": "builtin-long-horizon",
+        "name": "长程任务 · 契约 / 交接 / 审计",
+        "description": "先写可验收的任务契约，worker 逐里程碑执行并返回结构化交接回执，独立审计只把有证据的阻断项退回修复；[PASS] 才进入收尾，[PAUSE] 等待用户补齐。运行时自动落盘原始产出、维护锚定交接摘要与跨会话记忆。",
+        "tier": "advanced",
+        "start": "brief",
+        "max_rounds": 3,
+        "max_steps": 14,
+        "longHorizon": True,
+        "briefNode": "brief",
+        "nodes": [
+            {"id": "brief", "type": "agent", "title": "① 立项 · 任务契约", "role": "GPT", "effort": "auto",
+             "prompt": "你是长程任务的立项者（team-lead）。不要开始实现或修改文件。根据用户任务和可用材料，把任务写成一份可审计的《任务契约》（不超过 3500 字），供后续 worker 与独立审计共享。必须包含以下固定标题：\n## 定义与范围：关键术语、单位、对象边界、退化情况；不明确处标为假设。\n## 成功谓词：一句可判定的完成条件，写清范围和不允许的缩窄；若存在多解或不可能，写清可接受的完整证据。\n## 不算完成：针对本题列出最可能出现的“答案形状”近假成果（如只有计划、综述或部分结果、只过小样本、未经验证的结论、改变验收口径、把口头自检当证据）。\n## 验收检查：逐项编号；能机械核对的写可运行检查/命令与预期结果，不能机械核对的写必须提供的证据。至少一项检查独立于生成者自报。\n## 失败模式清单：给独立审计者逐项排查的领域特有错误、退化值、循环论证与数据泄漏风险。\n## 停顿条件：只有缺少用户独有的材料/授权，或确定的外部故障才允许暂停，并写明缺口；不得因为困难、耗时或接近轮次上限而暂停。\n## 交接契约：worker 每轮必须返回【交接回执】，字段为 状态、产物、已核实、风险与未决、下一步、验收自检；最后交付必须逐条给出证据并如实列出未完成项。\n## 本轮里程碑：第一条具体、可验证、范围最小的工作。\n可用只读工具核对事实；不要编造路径、数据或工具结果。",
+             "x": 20, "y": 30},
+            {"id": "work", "type": "agent", "title": "② 执行 · 逐里程碑交付", "role": "DS", "effort": "auto",
+             "prompt": "你是长程任务的执行 worker。只推进下一个可验证的里程碑，不要重做交接摘要中已经验收通过的事项。严格以任务契约的成功谓词、验收检查、失败模式为验收依据。先用最小必要读取确认现状；实际修改后运行可行验证，所有文件改动与检查都要有真实工具证据。每轮结束必须输出固定格式的【交接回执】（逐字段单独一行）：\n【交接回执】\n状态：完成 / 部分完成 / 暂停\n产物：具体文件、运行结果或数据位置（无则写“无”）\n已核实：本 worker 有工具输出支撑的自检结果；尚未核验的不要写在这里\n风险与未决：剩余缺口、反例、未验证假设（无则写“无”）\n下一步：只写下一项最小可验收工作\n验收自检：逐条对应契约的验收检查，说明通过/未通过及证据\n不要声称读过或运行过未实际调用工具的内容；不要自行给出最终 [PASS]。如果确实缺用户才能提供的材料/授权，状态写“暂停”，并在最后一行只写 `[PAUSE] 具体缺口`；不得编造成功。",
+             "x": 250, "y": 30},
+            {"id": "audit", "type": "agent", "title": "③ 审计 · 独立验收", "role": "GPT", "effort": "auto",
+             "prompt": "你是独立验收审计者（只读，不得代替执行者改文件）。只审查本轮最新候选交付，按《任务契约》中的成功谓词、验收检查、失败模式和“不算完成”逐项核对。不要相信 worker 的“已核实”自报：能读文件或运行只读检查就实际验证，无法验证的声明不得计为通过。可以参考锚定交接摘要中的上轮已核实项，避免要求重做。阻断规则：只有能指出具体验收条件或契约检查被违反并给出证据的发现才阻断；轻微措辞或偏好列为非阻断，不要无限挑毛病。最后一行只能三选一：全部验收检查通过且无阻断项 → `[PASS]`；存在阻断项 → `[REVISE]`（前文逐项写清阻断项、证据与回修验收条件）；缺用户独有材料或授权导致无法继续 → `[PAUSE] 原因`。仍有未通过或未核验的验收条件时不要输出 [PASS]。",
+             "x": 480, "y": 30},
+            {"id": "gate", "type": "gate", "title": "④ 验收 / 停顿闸门", "x": 480, "y": 150},
+            {"id": "final", "type": "agent", "title": "⑤ 收尾 · 交付与证据", "role": "GPT", "effort": "auto",
+             "prompt": "你是长程任务的收尾者（team-lead）。验收闸门已确认通过。只依据已核实进展、审计记录与真实产物，向用户交付简洁的最终结果：1）完成了什么；2）验收证据与复现或检查方法（区分机制检查与未能独立复核的项）；3）遗留的非阻断风险、限制或未完成项，如实标注；4）最终产物位置。不要把未验证项写成已完成；不要重新开启验收循环。",
+             "x": 250, "y": 240},
+            {"id": "done", "type": "end", "title": "✓ 完成", "x": 480, "y": 240},
+        ],
+        "edges": [
+            {"from": "brief", "to": "work", "when": "always"},
+            {"from": "work", "to": "audit", "when": "always"},
+            {"from": "audit", "to": "gate", "when": "always"},
+            {"from": "gate", "to": "final", "when": "pass"},
+            {"from": "gate", "to": "work", "when": "fail"},
+            {"from": "final", "to": "done", "when": "always"},
+        ],
+    }
+
+
 def _default_store() -> dict:
-    return {"version": 1, "workflows": [builtin_review_loop(), builtin_pair(), builtin_agent_teams()]}
+    items = [builtin_review_loop(), builtin_pair(), builtin_agent_teams(), builtin_long_horizon()]
+    return {"version": 2, "workflows": items, "knownBuiltins": [x["id"] for x in items]}
 
 
-def load_all() -> list[dict]:
-    """Return stored workflows; seed the two built-ins on first run."""
+LEGACY_BUILTINS = ("builtin-review-loop", "builtin-quick-pair")
+
+
+def _builtin_items() -> list[dict]:
+    return [builtin_review_loop(), builtin_pair(), builtin_agent_teams(), builtin_long_horizon()]
+
+
+def _load_document() -> dict:
+    """Load the store and introduce newly-shipped built-ins once.
+
+    ``knownBuiltins`` remembers built-ins the store has already seen, so a user
+    deleting a built-in does not cause it to reappear on the next load. Legacy
+    stores (no ``knownBuiltins``) are upgraded without resurrecting the two
+    oldest built-ins if they were deleted.
+    """
     if not DB.exists():
         data = _default_store()
         _write_store(data)
-        return copy.deepcopy(data["workflows"])
+        return copy.deepcopy(data)
     try:
-        data = json.loads(DB.read_text(encoding="utf-8"))
-        items = data.get("workflows") if isinstance(data, dict) else data
+        raw = json.loads(DB.read_text(encoding="utf-8"))
+        data = raw if isinstance(raw, dict) else {"workflows": raw}
+        items = data.get("workflows")
         if not isinstance(items, list):
             raise ValueError("workflows.json 结构无效")
-        return copy.deepcopy(items)
+        items = copy.deepcopy(items)
+        known = data.get("knownBuiltins")
+        changed = False
+        if not isinstance(known, list):
+            present = {item.get("id") for item in items if isinstance(item, dict)}
+            known = list(LEGACY_BUILTINS) + [item_id for item_id in present if item_id in
+                                             {x["id"] for x in _builtin_items()}]
+            changed = True
+        for builtin in _builtin_items():
+            if builtin["id"] in known:
+                continue
+            known.append(builtin["id"])
+            changed = True
+            if not any(isinstance(item, dict) and item.get("id") == builtin["id"] for item in items):
+                items.append(copy.deepcopy(builtin))
+        doc = {"version": 2, "workflows": items, "knownBuiltins": known}
+        if changed:
+            _write_store(doc)
+        return doc
     except Exception:
         # A corrupt workflow file must not take down the task workbench.
-        return copy.deepcopy(_default_store()["workflows"])
+        return copy.deepcopy(_default_store())
+
+
+def load_all() -> list[dict]:
+    """Return stored workflows; seed built-ins on first run and merge new ones once."""
+    return copy.deepcopy(_load_document()["workflows"])
 
 
 def _write_store(data: dict) -> None:
@@ -222,9 +299,10 @@ def normalize(spec: dict) -> dict:
         node["x"] = round(max(0.0, min(570.0, x)))
         node["y"] = round(max(0.0, min(330.0, y)))
         if kind == "agent":
-            role = str(raw.get("role") or "DS").strip().upper()
-            if role not in ROLES:
-                raise ValueError(f"节点「{node['title']}」的 role 必须是 GPT 或 DS")
+            role = str(raw.get("role") or "DS").strip()
+            if role.upper() in ROLES:role=role.upper()
+            elif not re.fullmatch(r"(?:gemini|claude|qwen|openai):[^\s]{1,160}",role):
+                raise ValueError(f"节点「{node['title']}」的 role 必须是 GPT 或 DS，或已配置的 API 模型")
             prompt = raw.get("prompt")
             if not isinstance(prompt, str) or not prompt.strip():
                 raise ValueError(f"节点「{node['title']}」缺少 prompt")
@@ -289,6 +367,11 @@ def normalize(spec: dict) -> dict:
     wf_id = str(spec.get("id") or "").strip()
     if not re.fullmatch(r"[A-Za-z0-9_-]{3,48}", wf_id):
         wf_id = _uid()
+    long_horizon = spec.get("longHorizon") is True
+    agent_ids = [n["id"] for n in nodes if n.get("type") == "agent"]
+    brief_node = str(spec.get("briefNode") or "").strip() if long_horizon else ""
+    if long_horizon and brief_node not in agent_ids:
+        brief_node = agent_ids[0] if agent_ids else ""
     now = _now()
     return {
         "id": wf_id,
@@ -298,6 +381,8 @@ def normalize(spec: dict) -> dict:
         "start": start,
         "max_rounds": max(1, min(8, max_rounds)),
         "max_steps": max(1, min(40, max_steps)),
+        "longHorizon": long_horizon,
+        "briefNode": brief_node,
         "nodes": nodes,
         "edges": edges,
         "created_at": spec.get("created_at") or now,
@@ -307,7 +392,8 @@ def normalize(spec: dict) -> dict:
 
 def save(spec: dict) -> dict:
     wf = normalize(spec)
-    items = load_all()
+    doc = _load_document()
+    items = doc["workflows"]
     for i, old in enumerate(items):
         if old.get("id") == wf["id"]:
             wf["created_at"] = old.get("created_at") or wf["created_at"]
@@ -315,16 +401,19 @@ def save(spec: dict) -> dict:
             break
     else:
         items.append(wf)
-    _write_store({"version": 1, "workflows": items})
+    doc["workflows"] = items
+    _write_store(doc)
     return copy.deepcopy(wf)
 
 
 def delete(wf_id: str) -> bool:
-    items = load_all()
+    doc = _load_document()
+    items = doc["workflows"]
     kept = [x for x in items if x.get("id") != wf_id]
     if len(kept) == len(items):
         return False
-    _write_store({"version": 1, "workflows": kept})
+    doc["workflows"] = kept
+    _write_store(doc)
     return True
 
 
@@ -365,20 +454,26 @@ def workflow_passed(text: str) -> bool | None:
     s = str(text or "")
     lines = [line.strip() for line in s.splitlines() if line.strip()]
     if lines:
-        tail = re.findall(r"\[\s*(PASS|REVISE)\s*\]", lines[-1], re.I)
-        if tail:
-            return tail[-1].upper() == "PASS"
-    if re.search(r"\[\s*PASS\s*\]", s, re.I):
-        return True
-    if re.search(r"\[\s*REVISE\s*\]", s, re.I):
-        return False
+        tail = re.fullmatch(r"\[\s*(PASS|REVISE)\s*\]", lines[-1], re.I)
+        if tail:return tail[1].upper()=='PASS'
     flags = re.findall(r'["\']pass["\']\s*:\s*(true|false)\b', s, re.I)
-    if flags:
-        return flags[-1].lower() == "true"
-    if re.search(r"需修改|需要修改|未通过|不通过|审查未通过", s):
-        return False
-    if re.search(r"审查通过|复核通过|验收通过|已通过", s):
-        return True
+    if flags and flags[-1].lower()=='false':return False
+    if re.search(r"需修改|需要修改|未通过|不通过",s):return False
+    return None
+
+
+def workflow_pause(text: str) -> str | None:
+    """Return a pause reason when the reviewer's final line is [PAUSE] / [WAIT]."""
+    lines = [line.strip().strip("`*_ ") for line in str(text or "").splitlines() if line.strip()]
+    if not lines:
+        return None
+    last = lines[-1]
+    match = re.match(r"^\[\s*(?:PAUSE|WAIT)\s*\]\s*[:：\-]?\s*(.*)$", last, re.I)
+    if match:
+        return match.group(1).strip() or "等待用户补齐材料或授权"
+    match = re.match(r"^(?:暂停|等待用户)\s*[:：]\s*(.+)$", last)
+    if match:
+        return match.group(1).strip()
     return None
 
 
@@ -399,8 +494,9 @@ COMPILE_PROMPT = """你是 selkimi 的工作流配置器。把用户的一句话
 4. 用户没有特别要求复杂结构时，优先 2–4 个 agent 的清晰链路，不要堆节点。用户要循环/重新评审时再加 gate 和回边。
 5. 总预算 max_rounds 1–5、max_steps 1–24，可按需要选择。工作流名称不超过 30 字。
 6. 如果用户要求多智能体团队/并行审查/文件所有权：可给 agent 增加可选字段 teamRole（"team-lead"|"implementer"|"reviewer"|"debugger"）与 owns（字符串数组，表示该 implementer 只能修改的路径或通配符；其他角色 owns 为空表示只读）。可增加 type="parallel" 节点：字段 branches 为要并行运行的 reviewer 节点 id 数组，join 为并行结束后汇聚的 gate 节点 id；被 branches 引用的 reviewer agent 仍要出现在 nodes 中。并行的多个 reviewer 都通过（末行 [PASS]）才可通过。
+7. 如果用户明确要求“长程任务/长期自主/任务契约/上下文压缩/长程记忆/交接回执”：把 "longHorizon":true、"briefNode":"首个负责写任务契约的 agent id" 写进 JSON。该节点只产出任务契约（定义与范围、成功谓词、不算完成、验收检查、失败模式、停顿条件、交接契约）。执行 worker 的指令要求末尾输出【交接回执】，逐行包含 状态、产物、已核实、风险与未决、下一步、验收自检；验收者末行 [PASS] 或 [REVISE]；只有缺用户材料/授权时末行 [PAUSE] 原因。
 JSON 形态：
-{"name":"名称","description":"一句话说明","tier":"simple","start":"n1","max_rounds":3,"max_steps":12,
+{"name":"名称","description":"一句话说明","tier":"simple","start":"n1","max_rounds":3,"max_steps":12,"longHorizon":false,
  "nodes":[{"id":"n1","type":"agent","title":"规划","role":"GPT","effort":"auto","prompt":"...","x":20,"y":40}],
  "edges":[{"from":"n1","to":"n2","when":"always"}]}
 不需要设置 x/y，但可以给起点、终点和判断节点。
@@ -452,7 +548,7 @@ def compose(text: str, cancel: threading.Event | None = None) -> tuple[dict, str
                 if node.get("type") == "agent": node["effort"] = "auto"
         return wf, warning
     except Exception as exc:
-        warning = "GPT 工作流配置器暂不可用，已回退到内置「双人回环评审」模板：" + str(exc)[:180]
+        warning = "GPT 工作流配置器暂不可用，已回退到内置「分工与复核」模板：" + str(exc)[:180]
     wf = builtin_review_loop()
     wf.update(id=_uid(), tier="simple", name=_short_text(text, 26, "自然语言工作流"),
               description="由自然语言回退模板生成：" + text[:220])

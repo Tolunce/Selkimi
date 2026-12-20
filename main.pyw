@@ -1,22 +1,15 @@
 import os, secrets, sys, subprocess as sp, time, threading, json, webbrowser, socket, urllib.request, hashlib, ctypes
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
-if len(sys.argv)>1 and sys.argv[1] in ("--choose","--zip","--picture","--rea"):
+if len(sys.argv)>1 and sys.argv[1] in ("--choose","--zip"):
     from tkinter import Tk,filedialog
     win=Tk();win.withdraw();win.attributes("-topmost",True)
-    if sys.argv[1]=="--picture":
-        d=filedialog.askopenfilename(title="选择本轮图片",filetypes=[("图片","*.png *.jpg *.jpeg *.webp *.bmp")])
-    elif sys.argv[1]=="--rea":
-        d=filedialog.askopenfilename(title="选择要检查的文件")
-    else:
-        d=filedialog.askdirectory(title="选择项目文件夹",mustexist=True) if sys.argv[1]=="--choose" else filedialog.askopenfilename(title="导入技能说明",filetypes=[("ZIP","*.zip")])
+    d=filedialog.askdirectory(title="选择项目文件夹",mustexist=True) if sys.argv[1]=="--choose" else filedialog.askopenfilename(title="导入技能说明",filetypes=[("ZIP","*.zip")])
     sys.stdout.buffer.write(d.encode("utf-8"));sys.stdout.flush();win.destroy();sys.exit()
 import jobs as J, resources as R, project as P
 import workflows as W
-import toolbox as TB
-import models
-import language_pref
-import providers
+import group_tools as G
+import providers,longterm
 
 HERE=Path(__file__).resolve().parent
 KEY=secrets.token_urlsafe(32)
@@ -52,8 +45,6 @@ def _focus_existing_window():
     if not hs:return False
     try:
         u=ctypes.windll.user32
-        for h in hs[1:]:
-            u.PostMessageW(h,0x0010,0,0)  # close old duplicate windows; keep the top-most one
         h=hs[0]
         if u.IsIconic(h):u.ShowWindow(h,9)
         u.SetForegroundWindow(h)
@@ -66,154 +57,76 @@ def api(d):
     op=d["op"]
     tid=d.get("id","")
     if op=="state":
-        out=J.state(tid);out["uiRevision"]=ui_revision();out["language"]=language_pref.get();return out
-    if op=="language":return language_pref.get()
-    if op=="setLanguage":return language_pref.set(d.get("ui"),d.get("reply"))
+        out=J.state(tid)
+        out['uiRevision']=ui_revision()
+        return out
     if op=="externalConfig":return providers.admin()
-    if op=="saveExternalConfig":return providers.save_config(d.get("providers") or [])
-    if op=="models":return models.options()
-    if op=="modelAccess":
-        models.grant(d["allowed"],d.get("port"))
-        return models.options()
-    if op=="picture":
-        if not models.prefs["allowed"]:raise ValueError("请先授权调用本机模型")
-        path=R.run([sys.executable,__file__,"--picture"],300).stdout.decode("utf-8")
-        if not path:return False
     if op=="skills":
         if d.get("refresh"):R.scan()
         return R.catalog()
+    if op=="viewskill":return R.content(d['skill'])
     if op=="import":
         path=R.run([sys.executable,__file__,"--zip"],300).stdout.decode("utf-8")
-        if path:return R.add_zip(path)
-        return None
-    if op=="viewskill":
-        return R.content(d["value"])
-    if op=="reacheck":
-        path=R.run([sys.executable,__file__,"--rea"],300).stdout.decode("utf-8")
-        if not path:return None
-        return R.rea_check(path)
-    if op=="refresh":
-        threading.Thread(target=R.quota,daemon=True).start()
-        for fn in (R.balance,R.refresh_vm):
-            try:fn()
-            except Exception:pass
-        return True
-    if op=="workflows":return W.load_all()
-    if op=="workflowSave":return W.save(d.get("workflow") or {})
-    if op=="workflowDelete":return W.delete(str(d.get("workflowId") or ""))
+        return R.add_zip(path) if path else None
     if op=="workflowCompose":
-        wf,warning=W.compose(d.get("text",""))
-        return {"workflow":wf,"warning":warning}
-    if op=="toolbox":
-        return TB.toolbox_info()
-    if op=="toolRun":
-        with J.lock:
-            t=J.tasks.get(tid)
-            if not t:raise ValueError("任务不存在")
-            if tid in J.active:raise ValueError("任务正在运行；请等它停止后再手动试运行工具")
-        result=TB.execute(d.get("name",""),d.get("args") or {},t,actor="用户")
-        with J.lock:J.save(t)
-        return result
-    if op=="ssh":return R.remote(d["host"],d["port"],d["command"],d["terminal"])
-    if op=="hosts":return R.ssh_hosts()
-    if op=="vm":return R.vm_action(d["vm"],d["kind"])
-    if op=="recentProjects":
-        with J.lock:
-            recent=sorted(J.tasks.values(),key=lambda task:-task["time"])
-            choices=[task["project"] for task in recent if task.get("project")]
-            if HERE.name=="Tolunce-1":choices.append(str(HERE))
-            return list(dict.fromkeys(choices))[:8]
-    if op in ("pick","browseProject"):
-        p=R.run([sys.executable,__file__,"--choose"],300).stdout.decode("utf-8")
-        if not p:return ""
-        root=Path(p).resolve()
-        if root==Path(root.anchor) or root in (Path.home(),Path.home()/"Desktop",Path.home()/"Documents") or any(x in [root,*root.parents] for x in (R.DATA,Path.home()/".codex",Path.home()/".ssh",Path.home()/".dsh",Path(os.environ["SystemRoot"]))):
-            raise ValueError("请指定独立项目的子目录。")
-        if op=="browseProject":
-            with J.lock:pending_projects[tid]=str(root)
-            return str(root)
+        if J.E.flash.SENSITIVE.search(d["text"]):raise ValueError("请先脱敏。")
+        wf,warn=W.compose(d['text'])
+        return dict(flow=wf,warning=warn)
+    if op=="choose":
+        path=R.run([sys.executable,__file__,"--choose"],300).stdout.decode("utf-8")
+        if not path:return None
+        root=G.check_root(path)
+        pending_projects[tid]=(str(root),G.identity(root))
+        return str(root)
     with J.lock:
-        if op=="new":return J.create()["id"]
+        if op=="new":return J.create()['id']
+        if op=="saveExternalConfig":
+            if J.active:raise ValueError('请在协作结束后再更换服务配置。')
+            return providers.save_config(d.get("providers") or [])
+        if op=="workflows":return W.load_all()
+        if op=="workflowSave":return W.save(J.validate(d['flow'],False))
+        if op=="workflowDelete":return W.delete(d['workflowId'])
         t=J.tasks[tid]
-        if op=="stop":
-            J.cancel_goal_resume(tid)
-            if t.pop("goalRun",None) and tid not in J.active and t["status"]=="目标等待":t.update(status="已停止",error="")
-            J.save(t)
-            if tid in J.active:J.active[tid].set();t["status"]="停止中"
-            return True
-        if tid in J.active and op not in ("mode","modelChoice","gptAutoResume"):raise ValueError("请等待当前任务结束或先停止。")
-        if op in ("mode","modelChoice") and (tid in J.active or t.get("goalRun")):
-            choice=d["mode"] if op=="modelChoice" else d["value"]
-            if choice not in ("auto","team","ds","gpt","external"):raise ValueError("本机模式仅支持新对话消息")
-            if op=="modelChoice":
-                ge=d.get("gptEffort",t.get("gptEffort","auto")); de=d.get("dsEffort",t.get("dsEffort","auto"))
-                models.validate(choice,d["gpt"],d["ds"],d["local"],ge,de)
-                ext=d.get("extModel",t.get("extModel",""))
-                if ext and ext not in {x["id"] for x in providers.catalog()}:raise ValueError("外部模型配置已变化，请重新选择")
-                t.update(gptModel=d["gpt"],dsModel=d["ds"],localModel=d["local"],gptEffort=ge,dsEffort=de,extModel=ext)
-            t.update(mode=choice,liveMode=choice)
-            J.save(t)
-            return True
-        if op=="continueGoal" and t.get("goalRun"):
-            J.enqueue_goal(t,J.threading.Event())
-            return True
-        if op=="gptAutoResume":
-            J.set_gpt_auto_resume(t,bool(d.get("value")))
-            J.save(t)
-            return True
-        if op=="send":J.submit(t,d);return True
-        if op=="previewPlan":J.resume_patch(t,preview=True);return True
-        if op=="resumePatch":J.resume_patch(t);return True
-        if op=="resumeReview":J.resume_review(t);return True
-        if op=="openBranch":
-            branch=t["branches"][int(d["index"])]
-            path=Path(branch["progress" if d.get("progress") else "path"])
-            if not path.is_dir() or not path.resolve().is_relative_to((R.DATA/"branches"/tid).resolve()):raise ValueError("目录已变动")
-            os.startfile(str(path))
-            return True
-        if op=="package":
-            entry=next(x for x in t.get("packages",[]) if x["id"]==d.get("package"))
-            path=J.handoff.package_path(t,entry["id"])
-            if not path.is_file():raise ValueError("交付包文件不存在")
-            sp.Popen(["explorer.exe","/select,",str(path)],creationflags=sp.CREATE_NO_WINDOW)
-            return True
-        if op=="delete":
-            (J.db/(tid+".json")).unlink(missing_ok=True)
-            del J.tasks[tid]
-            if not J.tasks:J.create()
-            return True
-        if op=="rename":t["title"]=d["value"].strip()[:56] or "新任务"
-        elif op=="picture":t["picture"]=path
-        elif op=="modelChoice":
-            ge=d.get("gptEffort",t.get("gptEffort","auto")); de=d.get("dsEffort",t.get("dsEffort","auto"))
-            models.validate(d["mode"],d["gpt"],d["ds"],d["local"],ge,de)
-            ext=d.get("extModel",t.get("extModel",""))
-            if ext and ext not in {x["id"] for x in providers.catalog()}:raise ValueError("外部模型配置已变化，请重新选择")
-            t.update(mode=d["mode"],gptModel=d["gpt"],dsModel=d["ds"],localModel=d["local"],gptEffort=ge,dsEffort=de,extModel=ext)
-        elif op=="pick":t["project"]=str(root)
-        elif op=="setProject":
-            selected=d.get("path","")
-            if selected and selected!=str(HERE) and selected!=pending_projects.get(tid) and not any(item.get("project")==selected for item in J.tasks.values()):
-                raise ValueError("请先选择项目目录")
-            if selected and (not Path(selected).is_dir() or str(Path(selected).resolve())!=selected):raise ValueError("目录已变化，请重新选择")
-            if selected!=t["project"]:
-                t.pop("checkpoint",None)
-                t["error"]=""
-            t["project"]=selected
-            t["access"]="full" if d.get("access")=="full" else "manual"
+        if op=="longHorizonOpen":return longterm.reveal(t,d.get("run") or "")
+        if op=="longHorizonInfo":return longterm.info(t,d.get("run") or "")
+        if op=="interject":
+            if t.get("turn"):return J.group_send(t,d,True)
+            if tid not in J.active:raise ValueError("任务已结束")
+            G.guard_request(t,d["text"])
+            return J.interject(t,d["text"])
+        if op in ("send","steer"):
+            if d.get('groupVersion')!=2:raise ValueError('请刷新工作台。')
+            return J.group_send(t,d,op=='steer')
+        if op=="stop":return J.group_stop(t,d.get('turn'))
+        if tid in J.active:raise ValueError('群里正在协作，结束后可以调整设置。')
+        if op=='rename':
+            title=str(d.get('title','')).strip()[:70]
+            if title:t['title']=title
+        elif op=='useWorkflow':
+            wf=J.validate(d['flow'])
+            t.update(groupFlow=wf,dsModel=d.get('dsModel','deepseek-flash'),assignments=[],steps=[])
+        elif op=='select':
+            t.update(skills=list(dict.fromkeys(i for i in d['skills'] if i in R.skills)),
+                     allSkills=bool(d.get('allSkills')),autoSkills=[])
+        elif op=='project':
+            path=d.get('path','')
+            if path:
+                root=G.check_root(path)
+                if path!=t['project'] and pending_projects.get(tid)!=(str(root),G.identity(root)):
+                    raise ValueError('请在文件夹选择器里选择项目。')
+                if path==t['project'] and G.identity(root)!=t.get('rootIdentity') and pending_projects.get(tid)!=(str(root),G.identity(root)):
+                    raise ValueError('目录已变化，请重新选择。')
+            if path and t.get('legacyProject') and Path(path)==Path(t['legacyProject']) and d.get('resume'):
+                t.update(contextStart=0)
+            elif path!=t['project'] or (path and G.identity(root)!=t.get('rootIdentity')):
+                t.update(contextStart=len(t['messages']),steps=[],assignments=[],autoSkills=[])
+            t.update(project=path,legacyProject='',rootIdentity=G.identity(root) if path else None,
+                     allowEdits=bool(path and d.get("allowEdits")))
             pending_projects.pop(tid,None)
-        elif op=="detach":t["project"]="";t.pop("checkpoint",None);t["error"]=""
-        elif op=="mode" and d["value"] in ("auto","gpt","ds","team","external"):t["mode"]=d["value"]
-        elif op=="select":t["skills"]=d["value"][:3]
-        elif op=="undo" and t["changes"]:
-            lastchange=t["changes"][-1];P.undo(lastchange);t["changes"].pop()
-            t["messages"].append(dict(who="系统",text="已撤回 "+", ".join(lastchange["files"]),at=time.time()))
-        elif op=="folder" and t["project"]:
-            if not Path(t["project"]).is_dir():raise ValueError("文件夹不存在")
-            os.startfile(t["project"])
-        else:raise ValueError("操作无效")
+        else:raise ValueError('不支持该操作。')
         J.save(t)
         return True
+
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*a):pass
@@ -252,8 +165,7 @@ if __name__=="__main__":
         try:
             prev=json.loads(cache.read_text())
             if R.psutil.Process(prev["pid"]).create_time()==prev["start"] and R.psutil.Process(prev["pid"]).is_running():
-                # Shortcut reuse: focus the existing selkimi window and close
-                # stale duplicates instead of opening yet another app window.
+                # Shortcut reuse: focus the existing selkimi window.
                 if _focus_existing_window():sys.exit()
                 launch(prev["url"]);sys.exit()
         except Exception:pass
@@ -268,13 +180,8 @@ if __name__=="__main__":
     link=url+"/#"+KEY
     if "--test" in sys.argv:print(link,flush=True)
     else:cache.write_text(json.dumps(dict(pid=os.getpid(),start=R.psutil.Process().create_time(),url=link)))
-    R.start()
-    if "--test" not in sys.argv:
-        try:J.start_gpt_recovery_monitor()
-        except Exception:pass
-    if "--test" not in sys.argv:
-        try:J.resume_saved_goals()
-        except Exception:pass
+    try:R.scan()
+    except (OSError,ValueError,KeyError):pass
     if "--test" not in sys.argv and not restore:launch(link)
     server.timeout=2
     while time.time()-last<600 or J.active:

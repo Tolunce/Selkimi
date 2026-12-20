@@ -5,6 +5,8 @@ import engines
 H=Path.home()
 DATA=Path(os.environ["LOCALAPPDATA"])/"DualDeskData"
 DATA.mkdir(exist_ok=True)
+APP=Path(__file__).resolve().parent
+BUNDLED_SKILLS=APP/"bundled_skills"/"context-engineering"/"skills"
 metrics={}
 skills={}
 vms={}
@@ -134,7 +136,8 @@ def add_zip(path):
     base=DATA/"library"
     count=0
     with zipfile.ZipFile(path) as f:
-        files=[x for x in f.infolist() if Path(x.filename).name.lower()=="skill.md" and 0<x.file_size<1000000]
+        infos=[x for x in f.infolist() if not x.is_dir()]
+        files=[x for x in infos if Path(x.filename).name.lower()=="skill.md" and 0<x.file_size<1000000]
         if not files or len(files)>6000 or sum(x.file_size for x in files)>90000000:
             raise ValueError("未找到合适的 SKILL.md 文件，或技能包过大。")
         for x in files:
@@ -145,8 +148,66 @@ def add_zip(path):
             if not p.exists():
                 p.parent.mkdir(exist_ok=True,parents=True)
                 p.write_bytes(data);count+=1
+            # Keep the skill's own supporting files (references/, scripts/ …).
+            # The old importer stored only SKILL.md, so instructions that pointed
+            # at their bundled references became unusable. Only siblings below
+            # this SKILL.md's folder are copied; path traversal names are skipped.
+            norm=x.filename.replace("\\","/");parent=norm.rsplit("/",1)[0] if "/" in norm else ""
+            for y in infos:
+                if y is x:continue
+                yn=y.filename.replace("\\","/")
+                if parent:
+                    prefix=parent+"/"
+                    if not yn.startswith(prefix):continue
+                    rel_name=yn[len(prefix):]
+                else:
+                    rel_name=yn
+                if not rel_name or rel_name.startswith("/") or re.match(r"^[A-Za-z]:",rel_name):continue
+                parts=[part for part in rel_name.split("/") if part not in ("",".")]
+                if not parts or any(part==".." or ":" in part for part in parts):continue
+                if y.file_size>5_000_000:continue
+                out=(base/key).joinpath(*parts)
+                if out==p or out.exists():continue
+                try:
+                    out.parent.mkdir(parents=True,exist_ok=True)
+                    out.write_bytes(f.read(y))
+                except OSError:pass
     scan()
     return count
+
+def install_bundled_skills():
+    """Install the pinned context-engineering skill bundle into this user's local library.
+
+    Only plain instructions/reference files are copied. Nothing from the bundle is
+    imported or executed by this function. Directories are keyed by the SHA-256
+    of SKILL.md, matching the existing add_zip layout, so re-running is idempotent
+    and an already-imported long-horizon-prompting directory is reused in place.
+    """
+    installed=[]
+    if not BUNDLED_SKILLS.is_dir():
+        return installed
+    base=DATA/"library"
+    for src in sorted(BUNDLED_SKILLS.iterdir()):
+        skill=src/"SKILL.md"
+        if not src.is_dir() or not skill.is_file():
+            continue
+        key=hashlib.sha256(skill.read_bytes()).hexdigest()[:16]
+        dst=base/key
+        for f in src.rglob("*"):
+            if not f.is_file():
+                continue
+            rel=f.relative_to(src); out=dst/rel
+            blob=f.read_bytes()
+            try:
+                if out.is_file() and out.read_bytes()==blob:
+                    continue
+            except OSError:
+                pass
+            out.parent.mkdir(parents=True,exist_ok=True)
+            out.write_bytes(blob)
+        installed.append(key)
+    return installed
+
 def content(sid):
     s=skills[sid]
     if "text" in s:return s["text"]
@@ -154,7 +215,32 @@ def content(sid):
     if not f.is_relative_to(LIB) or f.name.lower()!="skill.md" or not f.is_file():
         raise ValueError("技能路径已失效。请刷新技能库。")
     return f.read_text(encoding="utf-8-sig",errors="replace")
+
+# Skill documents are local, static instructions. Many of them contain code
+# examples such as ``API_KEY = os.environ.get(...)`` or ``password="example"``.
+# The transport filter (flash.SENSITIVE) matches those placeholders and used to
+# make the whole skill disappear or make the next DS request fail.  Model-facing
+# copies therefore redact only the sensitive example value, never a whole skill.
+_REDACT_NAME=re.compile(r"(?i)^(api[_-]?key|access[_-]?token|password|passwd|secret|cookie|密码|密钥|口令)")
+def _redact_sensitive_match(match):
+    text=match.group(0)
+    low=text.lower()
+    if text.startswith("-----BEGIN"):return "【私钥示例已省略】"
+    if low.startswith("bearer "):return "Bearer（凭据示例已省略）"
+    if low.startswith("eyj"):return "【令牌示例已省略】"
+    if re.match(r"(?i)^(?:sk-|gh[pousr]_|github_pat_|AKIA)",text):return "【凭据示例已省略】"
+    name=_REDACT_NAME.match(text)
+    if name:return name.group(1)+"（示例值已省略）"
+    return "【敏感示例已省略】"
+
+def model_safe_skill_text(text):
+    """Redact credential-looking examples so skill instructions can reach every model."""
+    from flash import SENSITIVE
+    return SENSITIVE.sub(_redact_sensitive_match,str(text or ""))
+
 def scan():
+    try:install_bundled_skills()
+    except Exception:pass
     catalog={}
     source=LIB/"catalog/CATALOG.json"
     if source.exists():
@@ -173,12 +259,12 @@ def scan():
         catalog[k]=dict(id=k,name=field("name") or Path(loc).parent.name,desc=field("description"),source=source,path=str(loc),text=s)
     folders=[(DATA/"library","手动导入"),(H/".dsh/skills","DSH"),(H/".agents/skills","通用"),
             (H/".dsh/profiles/desktop/node_modules","DSH 插件"),(H/".dsh/plugins","DSH 插件"),
-            (H/"Documents/deepseek-harness/default-workspace","DSH 工作区"),(H/".codex/skills","Codex")]
+            (H/".codex/skills","Codex")]
     for folder,label in (folders[:1] if catalog else folders):
         if not folder.exists():continue
         for f in folder.rglob("SKILL.md"):
             try:
-                if f.stat().st_size<1000000:add(label,f,f.read_text(encoding="utf-8-sig",errors="replace"))
+                if f.resolve().is_relative_to(folder) and f.stat().st_nlink==1 and f.stat().st_size<1000000:add(label,f,f.read_text(encoding="utf-8-sig",errors="replace"))
             except OSError:pass
     try:
         if not source.exists():
@@ -186,8 +272,10 @@ def scan():
     except Exception:pass
     global skills
     skills=catalog
+    try:_SKILL_INDEX_CACHE.clear()
+    except NameError:pass
 def catalog():
-    return [{k:v for k,v in s.items() if k!="text"} for s in skills.values()]
+    return [{k:v for k,v in s.items() if k not in ("text","path")} for s in skills.values()]
 
 _SKILL_INDEX_CACHE={}
 _SKILL_STOP=set("the and for with to of in on by from as is are be your use when this that task using into without not but or if at it an a can should".split())
@@ -197,6 +285,28 @@ _SKILL_SYNONYMS={
     "ppt":"pptx powerpoint slides 幻灯片 演示文稿", "pptx":"ppt powerpoint slides 幻灯片 演示文稿",
     "powerpoint":"pptx ppt slides 幻灯片 演示文稿", "word":"docx 文档", "docx":"word 文档",
     "图片":"image 图像", "海报":"poster 海报", "论文":"paper 论文", "幻灯片":"pptx slides",
+    "长期任务":"long-horizon long-running persistent autonomous agent task",
+    "长程":"long-horizon long-running persistent autonomous",
+    "长期自主":"long-horizon long-running autonomous persistent",
+    "验收条件":"acceptance success criteria completion bar verification audit",
+    "验收":"acceptance verification audit gate",
+    "停顿条件":"stop conditions pause return condition",
+    "交接契约":"handoff contract output contract",
+    "交接":"handoff",
+    "任务契约":"task brief contract specification",
+    "契约":"contract specification",
+    "多智能体":"multi-agent agents orchestration",
+    "子智能体":"subagent agents delegation",
+    "上下文膨胀":"context compression token bloat budget",
+    "上下文压缩":"context compression compaction summary",
+    "压缩":"compression compaction summarize",
+    "上下文":"context",
+    "状态丢失":"losing state memory persistence durable handoff",
+    "记忆":"memory systems persistence retention",
+    "长期记忆":"long-term memory persistent cross-session",
+    "文件系统":"filesystem file-backed",
+    "文件上下文":"filesystem context scratchpad offload",
+    "工具输出":"tool output offloading scratchpad",
 }
 
 def _skill_terms(text):
@@ -267,15 +377,30 @@ def auto_skills(text,limit=3):
     return [h for h in hits if h["score"]>=max(2.6,top*0.55)][:limit]
 
 def safe_skills(auto):
-    """Drop auto-matched skills whose instructions would trip the DS secret filter."""
-    from flash import SENSITIVE
-    out=[]
-    for h in auto or []:
-        try:
-            if SENSITIVE.search(content(h["id"])):continue
-        except Exception:continue
-        out.append(h)
-    return out
+    """Keep auto-matched skills; model-facing copies are redacted, not dropped."""
+    return list(auto or [])
+
+def skill_excerpt(sid,user="",cap=3500):
+    """Return a coherent, model-safe opening excerpt plus a full-load instruction.
+
+    The old excerpt kept the YAML frontmatter and arbitrary keyword-offset
+    chunks, so large skills (the library median is ~8k chars) often showed
+    metadata and disconnected fragments.  Now the visible body begins at its
+    real heading and any truncation explicitly points at skill_load() so the
+    model can page through the complete instructions.
+    """
+    s=skills[sid];raw=content(sid);body=raw
+    front=re.match(r"\A\s*---\s*\r?\n.*?\r?\n---\s*(?:\r?\n|$)",body,re.S)
+    if front:
+        body=body[front.end():]
+    if not body.strip():body=raw
+    if len(body)>cap:
+        head=body[:max(400,cap-270)].rstrip()
+        text=head+"\n\n…[本技能正文共 "+str(len(body))+" 字符；当前只展示开头 "+str(len(head))+" 字符。"\
+             "请调用 skill_load(id=\""+str(sid)+"\", offset=0) 按需读取相关段落，避免为无关章节反复调用。]"
+    else:
+        text=body
+    return model_safe_skill_text(str(s.get("name",""))+"\n"+text)
 
 def skill_context(auto):
     """Build bounded skill instructions for an automatically matched skill list."""
@@ -283,10 +408,10 @@ def skill_context(auto):
     parts=["以下是系统依据用户任务自动匹配到的本地技能说明；无需用户手动选择。若不适配当前任务可忽略，以任务事实为准。"]
     for h in auto:
         try:
-            text=content(h["id"])
+            text=skill_excerpt(h["id"],"",3500)
         except Exception:
             continue
-        parts.append("### 技能："+h.get("name","")+"\n"+text[:9000])
+        parts.append("### 技能："+h.get("name","")+"\n"+text)
     return "\n\n".join(parts)
 
 

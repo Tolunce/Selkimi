@@ -33,6 +33,8 @@ def guard_request(t,s):
     for raw in re.findall(r'(?<![a-zA-Z])[A-Za-z]:[\\/][^\n，。！？"<>| ]*',text):
         if not root or not Path(raw).is_relative_to(Path(root)) or ".." in Path(raw).parts:
             raise ValueError("消息中的路径不在当前项目内。请为其他项目新建群。")
+    if (t.get("groupFlow") or {}).get("researchMode"):
+        return  # Scope comes from the explicit file picker, not names guessed from a study title.
     name=Path(root).name.casefold()
     for match in re.finditer(r'(?:^|[，。；\s]|修改|改一下|改|修复|优化|打开|检查|切换到|处理|重构|更新|看一下|搜索|查看|读取|定位|分析|调整)[「“《]?([\w.-]{2,36})[」”》]?(?:项目|工程|仓库)',text):
         token=re.split(r'修改|改一下|改|修复|优化|打开|检查|切换到|处理|重构|更新|看一下|搜索|查看|读取|定位|分析|调整',match[1])[-1].casefold()

@@ -406,9 +406,9 @@ class DefinitionsAndBundleTests(unittest.TestCase):
             legacy = [workflows.builtin_review_loop(), workflows.builtin_pair()]
             workflows.DB.write_text(json.dumps(legacy, ensure_ascii=False), encoding="utf-8")
             ids = [x["id"] for x in workflows.load_all()]
-            self.assertEqual(ids, ["builtin-review-loop", "builtin-quick-pair", "builtin-agent-teams", "builtin-long-horizon"])
+            self.assertEqual(ids, ["builtin-review-loop", "builtin-quick-pair", "builtin-agent-teams", "builtin-long-horizon", "builtin-research"])
             self.assertTrue(workflows.delete("builtin-long-horizon"))
-            self.assertEqual([x["id"] for x in workflows.load_all()], ["builtin-review-loop", "builtin-quick-pair", "builtin-agent-teams"])
+            self.assertEqual([x["id"] for x in workflows.load_all()], ["builtin-review-loop", "builtin-quick-pair", "builtin-agent-teams", "builtin-research"])
             # Deleting an old built-in in a legacy store is not undone by migration.
             workflows.DB.write_text(json.dumps([workflows.builtin_pair()], ensure_ascii=False), encoding="utf-8")
             ids = [x["id"] for x in workflows.load_all()]

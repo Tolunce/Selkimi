@@ -1,5 +1,11 @@
 psutil>=5.9
 Pillow>=9
+# 科研工作站
+numpy>=1.26
+matplotlib>=3.8
+openpyxl>=3.1
+pypdf>=6.1
+python-docx>=1.1
 # 可选：图片描述/OCR（Florence-2 本地模型）
 # torch>=2.0
 # transformers>=4.40

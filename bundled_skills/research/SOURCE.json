@@ -1,0 +1,30 @@
+[
+  {
+    "name": "scipilot-figure-skill",
+    "source": "https://github.com/Haojae/scipilot-figure-skill/blob/main/SKILL.md",
+    "blob": "212a6088c115b8903885b80f2b54a2c9b52fef7f",
+    "license": "https://github.com/Haojae/scipilot-figure-skill/blob/main/LICENSE",
+    "licenseBlob": "897e469d1446e6cfc5a71858387e01fd1129197c"
+  },
+  {
+    "name": "research-paper-writing",
+    "source": "https://github.com/Master-cai/Research-Paper-Writing-Skills/blob/main/research-paper-writing/SKILL.md",
+    "blob": "f11aecaab287883593a4b79def3f4ece15f7a4b2",
+    "license": "https://github.com/Master-cai/Research-Paper-Writing-Skills/blob/main/LICENSE",
+    "licenseBlob": "5712ae3ac4401430c274d07e33dc735dcb5ee1f7"
+  },
+  {
+    "name": "academic-figure-prompt",
+    "source": "https://github.com/LigphiDonk/academic-figure-generator/blob/main/academic-figure-prompt/SKILL.md",
+    "blob": "cd011e1b7a51340189acd5afff67cfaeec829936",
+    "license": "https://github.com/LigphiDonk/academic-figure-generator/blob/main/LICENSE",
+    "licenseBlob": "c165dade42b8a21ec84fc98388bff28ef7a63107"
+  },
+  {
+    "name": "academic-figure-prompt-pastel",
+    "source": "https://github.com/LigphiDonk/academic-figure-generator/blob/main/academic-figure-prompt-pastel/SKILL.md",
+    "blob": "fda5fd342e356d6b5255a20b0ad019a541c82dcf",
+    "license": "https://github.com/LigphiDonk/academic-figure-generator/blob/main/LICENSE",
+    "licenseBlob": "c165dade42b8a21ec84fc98388bff28ef7a63107"
+  }
+]

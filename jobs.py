@@ -14,6 +14,10 @@ import discovery
 import dispatch
 import longterm
 import interjection
+import appearance
+import research
+import adaptive_run
+import image_intake
 lock=threading.RLock()
 q=queue.Queue()
 tasks={}
@@ -92,7 +96,7 @@ def schedule_goal_resume(t,delay):
     timer.start()
 def defaults(t):
     if 'groupFlow' not in t:
-        t.update(groupFlow=workflows.builtin_review_loop(),legacyProject=t.get('project',''),project='',allowEdits=False,
+        t.update(groupFlow=workflows.default_workflow(),legacyProject=t.get('project',''),project='',allowEdits=False,
                  allSkills=True,steps=[],contextStart=len(t.get('messages',[])) if t.get('project') else 0)
     t['mode']='team'
     if t.get('dsModel') not in E.DS_MODELS:t['dsModel']='deepseek-flash'
@@ -118,41 +122,125 @@ for path in db.glob("*.json"):
         tasks[t["id"]]=defaults(t)
     except Exception:pass
 if not tasks:create()
+
+def trash_file(tid):
+    if not isinstance(tid,str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,80}",tid):
+        raise ValueError("无效的群聊编号。")
+    folder=db.parent/"deleted-groups"
+    if folder.is_symlink() or folder.is_junction():raise ValueError("回收目录不可用。")
+    folder.mkdir(exist_ok=True)
+    path=folder/(tid+".json")
+    if path.is_symlink() or (path.exists() and (not path.is_file() or path.stat().st_nlink!=1)):
+        raise ValueError("回收记录不可用。")
+    return path
+
+def deleted_groups():
+    rows=[]
+    with lock:
+        for p in trash_file("index").parent.glob("*.json"):
+            try:
+                path=trash_file(p.stem)
+                t=json.loads(path.read_text(encoding="utf-8"))
+                if t["id"]==p.stem:rows.append(dict(id=t["id"],title=t["title"],time=t.get("deletedAt",t["time"])))
+            except (OSError,ValueError,KeyError,TypeError):continue
+    return sorted(rows,key=lambda x:-x["time"])
+
+def manage_group(tid,op):
+    with lock:
+        if tid in active:raise ValueError("此群正在协作，请先停止或等待完成。")
+        path=trash_file(tid)
+        source=db/path.name
+        if op=="deleteGroup":
+            t=tasks.get(tid)
+            if not t or path.exists():raise ValueError("群聊状态已变化，请刷新。")
+            cancel_goal_resume(tid)
+            t["deletedAt"]=time.time()
+            try:
+                save(t)
+                source.rename(path)
+            except BaseException:
+                t.pop("deletedAt",None)
+                raise
+            del tasks[tid]
+            if not tasks:create()
+            return max(tasks.values(),key=lambda x:x["time"])["id"]
+        if tid in tasks or source.exists() or not path.is_file():
+            raise ValueError("群聊不在最近删除中。")
+        if op=="purgeGroup":
+            path.unlink()
+            return True
+        if op!="restoreGroup":raise ValueError("操作无效。")
+        t=json.loads(path.read_text(encoding="utf-8"))
+        if t.get("id")!=tid:raise ValueError("群聊编号不一致。")
+        defaults(t)
+        t.pop("deletedAt",None)
+        t.update(time=time.time(),gptAutoResume=False)
+        if t.get("goalRun"):t["goalRun"]["autoResumeAt"]=None
+        path.rename(source)
+        tasks[tid]=t
+        save(t)
+        return tid
+
 def state(tid):
     with lock:
         ts=sorted(tasks.values(),key=lambda t:-t["time"])
         t=tasks.get(tid) or ts[0]
         current=copy.deepcopy({k:t.get(k) for k in (
             'id','title','status','mode','time','messages','events','changes','steps','project','legacyProject',
-            'allowEdits','skills','allSkills','groupFlow','error','autoSkills','turn','contextStart','assignments','dsModel','longHorizon')})
+            'allowEdits','skills','allSkills','groupFlow','error','autoSkills','turn','contextStart','assignments','dsModel','longHorizon','adaptive','dispatchInfo',
+            'researchConfig','researchRuns')})
+        current["adaptiveEligible"]=adaptive_run.eligible(t["groupFlow"])
         if not current.get("dsModel"):current["dsModel"]="deepseek-flash"
         for item in interjection.delivered(t)+interjection.pending(t):
             current["messages"].append(dict(who="我",text=item["text"],at=item["at"],steer=True,
                 delivery="已带入" if item.get("deliveredAt") else "已收到"))
         current['running']=t['id'] in active
         current['skillNames']=[R.skills[i]['name'] for i in t['skills'] if i in R.skills]
-        return dict(groupVersion=2,tasks=[{k:t[k] for k in ("id","title","time","status","mode")} for t in ts],
-                    current=current,metrics={},skillCount=len(R.skills),models=providers.catalog(),dsModels=E.DS_MODELS)
+        return dict(groupVersion=2,tasks=[dict(id=x["id"],title=x["title"],time=x["time"],status=x["status"],mode=x["mode"],
+                    running=x["id"] in active,pinned=bool(x.get("pinned")),projectName=Path(x.get("project") or "").name,
+                    empty=not x.get("messages") and not x.get("events")) for x in ts],
+                    current=current,metrics={},quotas=R.quota_snapshot(),skillCount=len(R.skills),
+                    models=providers.catalog(),dsModels=E.DS_MODELS,appearance=appearance.load())
 
 
 def group_send(t,d,steer=False):
     with lock:
         msg=str(d.get("text") or "").strip()
+        if not msg and d.get("images"):msg="请解读图片，标注重要信息和不确定项。"
         if not msg or len(msg)>40000:raise ValueError("请输入 1 至 40000 个字符")
-        if t["project"]:G.verified(t)
+        root=G.verified(t) if t["project"] else None
         G.guard_request(t,msg)
         ev=active.get(t["id"])
         if steer:
+            if (t.get("workflowRun",{}).get("research") or {}).get("local"):
+                raise ValueError("本地计算不接收插话，请完成后调整参数重新运行。")
+            if d.get("images"):raise ValueError("请在当前轮结束后发送图片。")
             if len(msg)>20000:raise ValueError("单条插话最多 20000 字。")
             if not ev or ev.is_set() or t.get("turn")!=d.get("turn") or t.get("settling"):
                 raise ValueError("该轮正在结束，请确认后作为新消息发送。")
             return interject(t,msg)
         if ev:raise ValueError("正在协作，请插话。")
-        wf=validate(t["groupFlow"])
+        if t.get("adaptive") and not image_intake.only_ocr(d):
+            options=adaptive_run.settings(t["groupFlow"],t["adaptive"])
+            adaptive_run.route_for(t,msg,options,[])
+            t["adaptive"]=options
+        local_lab=t["groupFlow"].get("researchMode") and (d.get("research") or {}).get("local") is True
+        wf=validate(t["groupFlow"],check=not (image_intake.only_ocr(d) or local_lab))
+        cfg=research.configure(d.get("research") or {},msg,root) if wf.get("researchMode") and not image_intake.only_ocr(d) else None
+        if cfg and cfg["local"] and d.get("images"):
+            raise ValueError("本地分析不发送图片，请移除图片或使用模型协作。")
+        if cfg and adaptive_run.LOCAL_ONLY and (not cfg["local"] or cfg["query"]):
+            raise ValueError("纯本地启动下只提供离线分析。")
         if E.flash.SENSITIVE.search(msg):raise ValueError("请先脱敏。")
+        if d.get("images"):
+            image_intake.pending[t["id"]]=image_intake.prepare(t,d["images"],d.get("vision","ocr"),msg)
+        else:image_intake.pending.pop(t["id"],None)
         t.update(turn=uuid.uuid4().hex,settling=False,assignments=[],mode="team")
         if t["title"] in ("新群聊","新任务"):t["title"]=msg.splitlines()[0][:30]
-        submit_workflow(t,{"workflowId":wf["id"],"skills":t["skills"],"snapshot":wf},msg)
+        try:submit_workflow(t,{"workflowId":wf["id"],"skills":t["skills"],"snapshot":wf,"research":cfg},msg)
+        except BaseException:
+            image_intake.pending.pop(t["id"],None)
+            raise
         return t["turn"]
 
 def group_stop(t,turn):
@@ -304,6 +392,7 @@ def submit(t,d):
     t.pop("goalRun",None)
     t.pop("workflowRun",None)
     t.pop("longHorizon",None)
+    t.pop("dispatchInfo",None)
     if d.get("goal"):
         if d["mode"]!="team":raise ValueError("持续目标使用协作模式")
         t["goalRun"]=dict(round=1,root=root,write=write,question=text)
@@ -341,7 +430,17 @@ def submit_workflow(t,d,text):
                  "id":wf["id"],"name":wf["name"],"tier":wf.get("tier","advanced"),"status":"queued",
                  "round":1,"current":"","definition":wf,"startedAt":time.time()})
     if t.get("title")=="新任务":t["title"]=(wf["name"]+" · "+" ".join(text.split()))[:24]
-    t["messages"].append(dict(who="我",text=text,at=time.time(),write=False,workflow=wf["name"],turn=t.get("turn"),groupProject=t.get("project","")))
+    local=(t.get("adaptive") or {}).get("pair",{}).get("worker","").startswith("local:")
+    t["messages"].append(dict(who="我",text=text,at=time.time(),write=False,workflow=wf["name"],turn=t.get("turn"),groupProject=t.get("project",""),localContext=local))
+    if d.get("research"):
+        t["workflowRun"]["research"]=d["research"]
+        t["messages"][-1]["localOnly"]=d["research"]["local"]
+        t["autoSkills"]=[]
+    if t["id"] in image_intake.pending:
+        role,pics=image_intake.pending[t["id"]]
+        only=image_intake.only_ocr(dict(images=pics,text=text,vision=role))
+        t["messages"][-1].update(imageCount=len(pics),vision=role,ocrOnly=only)
+        if only:t["messages"][-1]["localContext"]=True
     save(t)
     active[t["id"]]=threading.Event()
     q.put((t,"workflow",False,active[t["id"]]))
@@ -571,7 +670,7 @@ def _ownership_summary(wf):
     return ("【团队角色与文件所有权边界｜团队契约】\n"+"\n".join(rows)+
             "\n只有 implementer 可在自己的 owns 范围写入；team-lead/reviewer/debugger 只读。发现越界修改必须报告；不得把其他角色的所有权范围当作可写区。")
 
-def run_workflow(t,cancel):
+def run_workflow(t,cancel,lab=None):
     """Execute a user-defined node graph with visible agent dialogue and a log card."""
     run=t.get("workflowRun") or {}
     try:wf=workflows.normalize(run.get("definition") or {})
@@ -582,8 +681,29 @@ def run_workflow(t,cancel):
     wf["id"]=run.get("id") or wf["id"];wf["tier"]=run.get("tier") or wf["tier"]
     user_msg=next(m for m in reversed(t["messages"]) if m.get("who")=="我")
     user=C.request(t) if t.get("turn") else user_msg.get("text","")
-    skill_ctx=_skill_rules(t,user)
+    if any(m.get("imageCount") and m.get("turn")==t.get("turn") for m in t["messages"]):
+        user=image_intake.shared(t,user,cancel)
+        if user_msg.get("ocrOnly"):
+            t.update(settling=True,autoSkills=[])
+            run.update(status="已完成",stepsUsed=1,finishedAt=time.time())
+            save(t)
+            return "已完成"
+    skill_ctx=_skill_rules(t,C.request(t) if user_msg.get("imageCount") else user)
+    if t.get("adaptive"):
+        if not t.get("project"):raise ValueError("智能分工需要先绑定项目。")
+        run=adaptive_run.Run(t,user,cancel,skill_ctx,save,lock)
+        outcome=run.run_all()
+        with lock:
+            if not cancel.is_set() and (interjection.has_pending(t) or run.rev!=len(interjection.delivered(t))):
+                interjection.claim(t)
+                t.update(settling=False,error="",dispatchInfo=None)
+                base,sep,attachment=user.partition("\n附件：图片识别资料")
+                updated=base+"\n"+interjection.delivered_block(t,tail=256)+sep+attachment
+                rerun=adaptive_run.Run(t,updated,cancel,skill_ctx,save,lock)
+            else:return outcome
+        return rerun.run_all()
     team=coordination.Team(t,wf,user,cancel,skill_ctx)
+    if lab:lab.attach(team)
     own_ctx=_ownership_summary(wf)
     log=chat_cards.add_log(t,"工作流运行日志 · "+wf["name"],[],status="running",workflow=wf["id"])
     lh=None
@@ -610,6 +730,7 @@ def run_workflow(t,cancel):
                 log["lines"].append("✓ "+node.get("title","流程结束"));outcome="已完成";break
             if node["type"]=="gate":
                 used+=1
+                if lab:last_output=lab.gate(last_output)
                 if lh:_lh_checkpoint(t,lh,log,"gate")
                 pause=workflows.workflow_pause(last_output)
                 if pause is not None:
@@ -720,6 +841,8 @@ def run_workflow(t,cancel):
                 if not bnxt:outcome="已完成" if bok else "需修改";break
                 node_id=bnxt;continue
             # agent node
+            if lab:
+                node=dict(node,prompt=node["prompt"]+"\n\n"+lab.context(node,team))
             used+=1;role=node.get("role","DS");title=node.get("title",role)
             st=step(title+(" · 第"+str(round_no)+"轮" if round_no>1 else ""),who=role);t["steps"].append(st);st["state"]="进行中"
             t["workflowRun"].update(current=node["id"],round=round_no,stepsUsed=used)
@@ -761,6 +884,7 @@ def run_workflow(t,cancel):
                     if author==role+" · "+node_id:team.ws.authors[path]=actual+" · "+node_id
             if actual!=role:m["who"]=actual;st["who"]=actual
             m.update(text=output,partial=False,model=usage.get("model") or selected,usage=usage,effort=usage.get("effort") or effort)
+            if lab:lab.record(node,output,actual,round_no)
             st.update(state="已完成",duration=elapsed)
             log["lines"].append("✓ "+title+" · "+actual+" · "+str(elapsed)+"s")
             if lh:
@@ -890,6 +1014,8 @@ def execute(t,route,write,cancel):
     if route=="gpt_resume":
         return run_gpt_resume(t,cancel)
     if route=="workflow":
+        if (t.get("workflowRun") or {}).get("research"):
+            return research.execute(t,cancel,run_workflow,save)
         return run_workflow(t,cancel)
     if route in ("handoff","resume","preview"):
         return run_handoff(t,route,write,cancel,context(t,route) if route=="handoff" else "")
@@ -1437,6 +1563,7 @@ def worker():
                     if t["messages"]:
                         last=t["messages"][-1]
                         if isinstance(last,dict) and last.get("partial") and not last.get("text"):t["messages"].pop()
+                    image_intake.pending.pop(t.get("id"),None)
                     active.pop(t.get("id"),None)
                     try:
                         goal_after_task(t,route,write,cancel)

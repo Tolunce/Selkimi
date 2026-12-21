@@ -116,6 +116,24 @@ def catalog():
     return out
 
 
+def quota_overview():
+    """Public-safe provider availability for the quota window.
+
+    These APIs expose token usage, not a portable remaining-credit endpoint,
+    so only configuration state and model counts are reported here.  Never
+    return an API key or Base URL from this helper.
+    """
+    cfg = _read()
+    out = []
+    for pid in ORDER:
+        c = cfg[pid]
+        configured = bool(c["apiKey"])
+        out.append({"id": pid, "label": c["label"].split("（")[0],
+                    "configured": configured,
+                    "modelCount": len(c["models"]) if configured else 0})
+    return out
+
+
 def short_label(model_id):
     pid = str(model_id or "").split(":", 1)[0]
     return {"gemini": "Gemini", "claude": "Claude", "qwen": "Qwen", "openai": "API"}.get(pid, "API")
@@ -178,7 +196,7 @@ def _num(v):
         return 0
 
 
-def chat(model_id, prompt, stream, cancel):
+def chat(model_id, prompt, stream, cancel, images=None):
     """Stream one completion; returns (text, usage) matching engines.gpt/ds."""
     pid, model, c = _entry(model_id)
     prompt = prompt + language_pref.directive()
@@ -190,6 +208,8 @@ def chat(model_id, prompt, stream, cancel):
         url = base + "/models/" + urllib.parse.quote(model, safe="") + ":streamGenerateContent?alt=sse&key=" + urllib.parse.quote(c["apiKey"])
         body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}],
                 "generationConfig": {"temperature": 0.3}}
+        for u in images or []:
+            body["contents"][0]["parts"].append({"inlineData":{"mimeType":"image/png","data":u.split(",",1)[1]}})
         with _post(url, {}, body, cancel, label) as resp:
             for e in _events(resp, cancel):
                 if e.get("error"):
@@ -208,6 +228,9 @@ def chat(model_id, prompt, stream, cancel):
         url = base + "/v1/messages"
         body = {"model": model, "max_tokens": 8192, "stream": True,
                 "messages": [{"role": "user", "content": prompt}]}
+        if images:
+            body["messages"][0]["content"]=[{"type":"text","text":prompt}]+[
+                {"type":"image","source":{"type":"base64","media_type":"image/png","data":u.split(",",1)[1]}} for u in images]
         with _post(url, {"x-api-key": c["apiKey"], "anthropic-version": "2023-06-01"}, body, cancel, label) as resp:
             for e in _events(resp, cancel):
                 typ = e.get("type")
@@ -226,6 +249,9 @@ def chat(model_id, prompt, stream, cancel):
         url = base + "/chat/completions"
         body = {"model": model, "stream": True,
                 "messages": [{"role": "user", "content": prompt}]}
+        if images:
+            body["messages"][0]["content"]=[{"type":"text","text":prompt}]+[
+                {"type":"image_url","image_url":{"url":u}} for u in images]
         with _post(url, {"Authorization": "Bearer " + c["apiKey"]}, body, cancel, label) as resp:
             for e in _events(resp, cancel):
                 if e.get("error"):
@@ -244,7 +270,8 @@ def chat(model_id, prompt, stream, cancel):
     text = "".join(parts)
     if not text:
         raise ValueError(label + " 未返回文本")
-    if not usage_in and not usage_out:
+    estimated=not usage_in and not usage_out
+    if estimated:
         usage_in = max(1, len(prompt) // 4)
         usage_out = max(1, len(text) // 4)
-    return text, {"model": model, "provider": pid, "totalTokens": usage_in + usage_out, "effort": "auto"}
+    return text, {"model": model, "provider": pid, "totalTokens": usage_in + usage_out, "effort": "auto","estimated":estimated}

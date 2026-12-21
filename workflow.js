@@ -69,6 +69,8 @@ function wfInspectorHTML(){
 }
 function paintWorkflow(){
  if(!wfDraft)return
+ const lastTab=document.querySelector('.wfTabbar .selected')?.dataset.v
+ const lastFlow=document.querySelector('.wfItem.sel')?.dataset.v||''
  const previous=document.querySelector('.wfCanvasWrap')
  const prevScroll=previous&&[previous.scrollLeft,previous.scrollTop]
  const stepY=document.querySelector('.wfSteps')?.scrollTop||0
@@ -76,8 +78,9 @@ function paintWorkflow(){
  const side=document.querySelector('.wfInspector')
  const prevNode=side?.dataset.selected,sideY=side?.scrollTop
  const listX=document.querySelector('.wfList')?.scrollLeft||0
+ const listY=document.querySelector('.wfSide')?.scrollTop||0
  const mainY=document.querySelector('.wfMain')?.scrollTop||0
- const list=wfList.map(w=>'<button class="wfItem '+(w.id===wfDraft.id?'sel ':'')+(w.tier==='simple'?'simple':'advanced')+'" data-a="wfPick" data-v="'+esc(w.id)+'"><b>'+esc(w.name||'未命名')+'</b><small>'+esc(w.tier==='simple'?'文字描述':'流程图')+' · '+(w.nodes||[]).length+' 个节点'+(w.longHorizon?' · 长程':'')+'</small></button>').join('')
+ const list=wfList.map(w=>'<button class="wfItem '+(w.id===wfDraft.id?'sel ':'')+(w.tier==='simple'?'simple':'advanced')+'" data-a="wfPick" data-v="'+esc(w.id)+'"><b>'+esc(w.name||'未命名')+(w.isDefault?'<span class="wfDefault">默认</span>':'')+'</b><small>'+esc(w.tier==='simple'?'文字描述':'流程图')+' · '+(w.nodes||[]).length+' 个节点'+(w.longHorizon?' · 长程':'')+'</small></button>').join('')
  let main=''
  if(wfTab==='natural'){
   main='<div class="wfNaturalPane"><label class="muted">分工和复核规则</label>'+
@@ -93,9 +96,11 @@ function paintWorkflow(){
    '<div class="wfSettingsRow"><label>最大复核轮次<input type="number" min="1" max="8" data-wf-meta="max_rounds" value="'+esc(wfDraft.max_rounds||3)+'"></label><label>最多执行节点数<input type="number" min="1" max="40" data-wf-meta="max_steps" value="'+esc(wfDraft.max_steps||16)+'"></label><label class="wfLhToggle" title="原始产出落盘、锚定摘要按增量压缩、验收账本与跨会话记忆"><input type="checkbox" data-wf-meta="longHorizon" '+(wfDraft.longHorizon?'checked':'')+'>长程上下文</label><details class="wfLinks"><summary>编辑连线 · '+wfDraft.edges.length+'</summary><div class="wfEdgeList">'+edgeList+'</div></details></div>'+
    '<div class="row wfActions"><button data-a="wfAddAgent">＋ 成员</button><button data-a="wfAddGate">＋ 判断</button><button data-a="wfAddEnd">＋ 结束</button><span class="grow"></span><button class="primary" data-a="wfSave" '+(wfBusy?'disabled':'')+'>保存</button></div>'
  }
- $('modal').innerHTML='<div class="wfWrap '+(wfTab==='steps'?'stepMode':'')+'"><div class="wfSide"><div class="row"><b>我的工作流</b><button data-a="wfNew">＋ 新建</button></div><div class="wfList">'+(list||'<span class="muted">暂无工作流</span>')+'</div></div><div class="wfMain"><div class="wfHead"><div class="wfTabbar"><button data-a="wfTab" data-v="steps" class="'+(wfTab==='steps'?'selected':'')+'">节点列表</button><button data-a="wfTab" data-v="natural"  class="'+(wfTab==='natural'?'selected':'')+'">文字描述</button><button data-a="wfTab" data-v="advanced" class="'+(wfTab==='advanced'?'selected':'')+'">流程图</button></div><span class="grow"></span>'+(wfDraft.id?'<button data-a="wfDelete" title="删除此工作流">删除</button>':'')+'<button class="primary" data-a="wfUse" '+(wfBusy?'disabled':'')+'>保存并用于本群</button></div><div class="wfNotice" role="status">'+esc(wfNotice||'')+'</div>'+main+'<div class="warning" style="color:#c45039"></div></div></div>'
+ const isDefault=!!wfList.find(w=>w.id===wfDraft.id&&w.isDefault)
+ $('modal').innerHTML='<div class="wfWrap '+(wfTab==='steps'?'stepMode':'')+'"><div class="wfSide"><div class="row"><b>我的工作流</b><button data-a="wfNew">＋ 新建</button></div><div class="wfList">'+(list||'<span class="muted">暂无工作流</span>')+'</div></div><div class="wfMain"><div class="wfHead"><div class="wfTabbar"><button data-a="wfTab" data-v="steps" class="'+(wfTab==='steps'?'selected':'')+'">节点列表</button><button data-a="wfTab" data-v="natural"  class="'+(wfTab==='natural'?'selected':'')+'">文字描述</button><button data-a="wfTab" data-v="advanced" class="'+(wfTab==='advanced'?'selected':'')+'">流程图</button></div><span class="grow"></span><button data-a="wfDefault" '+(isDefault?'disabled':'')+' title="新建群聊默认使用此工作流，不影响已有群聊">'+(isDefault?'✓ 默认工作流':'设为默认')+'</button>'+(wfDraft.id?'<button data-a="wfDelete" title="删除此工作流">删除</button>':'')+'<button class="primary" data-a="wfUse" '+(wfBusy?'disabled':'')+'>保存并用于本群</button></div><div class="wfNotice" role="status">'+esc(wfNotice||'')+'</div>'+main+'<div class="warning" style="color:#c45039"></div></div></div>'
  wireWfCanvas()
  document.querySelector('.wfList').scrollLeft=listX
+ document.querySelector('.wfSide').scrollTop=listY
  document.querySelector('.wfMain').scrollTop=mainY
  if(prevNode===wfSel&&side&&document.querySelector('.wfInspector'))document.querySelector('.wfInspector').scrollTop=sideY
  const wrap=document.querySelector('.wfCanvasWrap')
@@ -111,6 +116,13 @@ function paintWorkflow(){
  document.querySelector('.wfHead').prepend(ds)
  $('close').disabled=wfBusy
  if(wfBusy)document.querySelector('.wfWrap').inert=true
+ if(lastTab){
+  if(lastFlow!==wfDraft.id)enter(document.querySelector('.wfMain'),0,10,230)
+  else if(lastTab!==wfTab){
+   const tabs=['steps','natural','advanced']
+   enter(document.querySelector('.wfEdit,.wfNaturalPane'),Math.sign(tabs.indexOf(wfTab)-tabs.indexOf(lastTab))*14,0)
+  }else if(prevNode!==wfSel)enter(document.querySelector('.wfInspector'),8,0,170)
+ }
 }
 function wireWfCanvas(){
  const canvas=$('wfCanvas');if(!canvas)return
@@ -167,7 +179,12 @@ async function wfAction(a,v,el){
  if(a==='wfUse'){
   if(!(await wfSaveCurrent()))return
   await api('useWorkflow',{flow:wfDraft,dsModel:wfDS});wfNotice=''
-  dialog.classList.remove('wfDialog');dialog.close();await sync();note('已选择工作流：'+wfDraft.name);$('msg').focus();return
+  dialog.close();await sync();note('已选择工作流：'+wfDraft.name);$('msg').focus();return
+ }
+ if(a==='wfDefault'){
+  if(!(await wfSaveCurrent()))return
+  try{await api('workflowSetDefault',{workflowId:wfDraft.id});wfList=await api('workflows');wfNotice='已设为默认：之后新建的群聊将使用「'+wfDraft.name+'」';paintWorkflow()}catch(e){wfNotice='设置默认失败：'+(e.message||e);paintWorkflow()}
+  return
  }
  if(a==='wfDelete'){
   if(!wfDraft.id||!await confirmAction('删除工作流',wfDraft.name+'\n'+(uiLang==='en'?'Existing chats will be kept.':'已有的对话记录会保留。'),'删除',true))return

@@ -6,24 +6,25 @@
 <title>Selkimi</title>
 <link rel="icon" href="/icon.ico">
 <link rel="stylesheet" href="/ui.css">
-<script defer src="/art.js"></script>
+<link rel="stylesheet" href="/ui-classic.css">
+<script defer src="/avatar-engine.js"></script>
 <script defer src="/app.js"></script>
-<script defer src="/workflow.js"></script>
 </head>
-<body>
+<body class="loading">
 <button id="veil" hidden aria-label="收起侧栏"></button>
 <nav aria-label="工作区">
   <div class="brand"><img src="/icon.ico" alt="">Selkimi<button class="icon" id="collapse" data-icon="panel" title="收起侧栏"></button></div>
   <button id="new" class="primary" data-icon="plus">新建群聊<kbd>Ctrl I</kbd></button>
   <div id="menu">
     <button id="find" data-icon="search">搜索群聊<kbd>Ctrl K</kbd></button>
+    <button id="research" data-icon="lab">科研工作站</button>
     <button id="workflows" data-icon="flow">工作流</button>
     <button id="library" data-icon="books">技能库</button>
     <button id="apis" data-icon="boxes">模型服务</button>
   </div>
-  <div class="caption">最近群聊</div>
+  <div class="caption groupCaption">最近群聊<button id="trash" title="恢复或彻底删除群聊">最近删除</button></div>
   <div id="groups"></div>
-  <div class="footnote"><i class="signal"></i><span id="local">正在连接</span><button class="icon" id="keys" title="快捷键" data-icon="keyboard"></button></div>
+  <div class="footnote"><i class="signal"></i><span id="local">正在连接</span><button id="appearance" class="footLink" title="形象与界面设置" data-icon="palette"><span>外观</span></button><button class="icon" id="keys" title="快捷键" data-icon="keyboard"></button></div>
 </nav>
 <main>
   <header>
@@ -31,6 +32,12 @@
     <button id="title" title="修改群名"><span id="room">新群聊</span><i data-icon="down"></i></button>
     <small id="status" role="status"></small>
     <span class="grow"></span>
+    <details id="quotaWindow" class="quotaWindow">
+      <summary class="quotaTrigger" title="模型额度，点击展开或收起">
+        <span class="quotaIcon" data-icon="gauge"></span><span class="quotaName">额度</span><span id="quotaBrief" class="quotaBrief">读取中…</span>
+      </summary>
+      <div id="quotaBody" class="quotaBody" aria-live="polite"><p class="quotaEmpty">正在读取模型额度…</p></div>
+    </details>
     <button id="activity" data-icon="list" title="运行记录" aria-pressed="false"><span>运行记录</span></button>
     <button id="info" data-icon="people" title="群详情" aria-expanded="false"><span>群详情</span></button>
   </header>
@@ -41,10 +48,15 @@
       <div class="date" id="date"></div><h1 id="greeting">新任务</h1>
     </div>
     <div class="compose">
+      <div id="pictureTray" hidden></div>
+      <input type="file" id="pictureFile" accept="image/png,image/jpeg,image/webp" multiple hidden>
       <textarea id="msg" placeholder="说说这次要一起做的事…" rows="2" maxlength="40000" aria-label="群消息"></textarea>
       <div class="row">
+        <button id="attach" data-icon="picture" title="添加图片 · 也可按 Ctrl+V 粘贴"></button>
         <button id="project" data-icon="folder"><span id="pathLabel">选择项目</span></button>
         <button id="skillQuick" data-icon="books"><span id="skillLabel">技能</span></button>
+        <button id="previewRoute" hidden data-icon="routeEye" aria-label="预览分工" title="本地预览分工 · 不调用模型"><span>预览分工</span></button>
+        <button id="labQuick" data-icon="lab" hidden>研究设置</button>
         <button id="flowQuick" data-do="flow" data-icon="flow" title="工作流"><span id="flowLabel"></span></button>
         <span class="grow"></span><small id="hint"></small>
         <button id="stop" hidden data-icon="stop">停止</button>

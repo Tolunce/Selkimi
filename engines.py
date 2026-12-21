@@ -136,7 +136,7 @@ def ds(prompt, stream, cancel, effort="low", selected="deepseek-flash"):
             usage["effort"] = effort
             return answer, usage
 
-def gpt(prompt, stream, cancel, selected="", *, review=False, planning=False, effort="xhigh", tools_enabled=False):
+def gpt(prompt, stream, cancel, selected="", *, review=False, planning=False, effort="xhigh", tools_enabled=False,images=None):
     effort = effort if effort in reasoning.GPT_EFFORTS else "high"
     cmd = [locate(),"app-server","--stdio"]
     home=codex_home()
@@ -147,7 +147,7 @@ def gpt(prompt, stream, cancel, selected="", *, review=False, planning=False, ef
             if n is not None: obj["id"]=n
             p.stdin.write((json.dumps(obj,ensure_ascii=False)+"\n").encode("utf-8"))
             p.stdin.flush()
-        init={"clientInfo":{"name":"dual_desk","title":"Selkimi","version":"1.3.0"}}
+        init={"clientInfo":{"name":"dual_desk","title":"Selkimi","version":"1.4.0"}}
         init["capabilities"]={"experimentalApi":True}
         base_instr="你是 Selkimi 群成员。只依据提供的材料与本轮分工协作。禁止直接访问系统、文件和网络。"
         dev_instr=("只使用本轮声明的群工具文本协议。未收到成功回执时不得声称已执行。"
@@ -176,7 +176,8 @@ def gpt(prompt, stream, cancel, selected="", *, review=False, planning=False, ef
                 model=r.get("model","GPT")
                 if selected and model != selected:
                     raise ValueError("Codex 返回了不同的模型，请重新选择。")
-                send("turn/start",{"threadId":tid,"effort":effort,"input":[{"type":"text","text":prompt}]},3)
+                inputs=[{"type":"text","text":prompt}]+[{"type":"image","url":u} for u in (images or [])]
+                send("turn/start",{"threadId":tid,"effort":effort,"input":inputs},3)
             elif m=="item/agentMessage/delta":
                 stream(a["delta"])
             elif m=="item/completed":

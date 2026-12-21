@@ -31,7 +31,7 @@ class WorkflowDefinitions(unittest.TestCase):
 
     def test_builtins_seed_and_validate(self):
         items = workflows.load_all()
-        self.assertEqual([x["id"] for x in items], ["builtin-review-loop", "builtin-quick-pair", "builtin-agent-teams", "builtin-long-horizon"])
+        self.assertEqual([x["id"] for x in items], ["builtin-review-loop", "builtin-quick-pair", "builtin-agent-teams", "builtin-long-horizon", "builtin-research"])
         for item in items:
             normalized = workflows.normalize(item)
             self.assertEqual(normalized["id"], item["id"])
@@ -73,6 +73,37 @@ class WorkflowDefinitions(unittest.TestCase):
         self.assertIn("改过的名字", names)
         self.assertTrue(workflows.delete(saved["id"]))
         self.assertNotIn(saved["id"], [x["id"] for x in workflows.load_all()])
+
+    def test_default_workflow_persists_drives_new_groups_and_falls_back(self):
+        items = workflows.load_all()
+        self.assertEqual([x["id"] for x in items if x.get("isDefault")], ["builtin-review-loop"])
+        self.assertEqual(workflows.default_workflow()["id"], "builtin-review-loop")
+        wf = workflows.builtin_long_horizon()
+        wf["id"] = ""
+        wf["name"] = "我的默认工作流"
+        saved = workflows.save(wf)
+        workflows.set_default(saved["id"])
+        items = workflows.load_all()
+        self.assertEqual([x["id"] for x in items if x.get("isDefault")], [saved["id"]])
+        current = workflows.default_workflow()
+        self.assertEqual(current["id"], saved["id"])
+        self.assertNotIn("isDefault", current)
+        task = jobs.defaults({})
+        self.assertEqual(task["groupFlow"]["id"], saved["id"])
+        self.assertNotIn("isDefault", task["groupFlow"])
+        with self.assertRaises(ValueError):
+            workflows.set_default("missing-workflow")
+        # A legacy document without the key resolves to the review loop and is upgraded.
+        raw = json.loads(workflows.DB.read_text(encoding="utf-8"))
+        raw.pop("defaultWorkflowId")
+        workflows.DB.write_text(json.dumps(raw, ensure_ascii=False), encoding="utf-8")
+        self.assertEqual(workflows.default_workflow()["id"], "builtin-review-loop")
+        self.assertIn("defaultWorkflowId", json.loads(workflows.DB.read_text(encoding="utf-8")))
+        # Deleting the default never leaves new groups pointing at a missing workflow.
+        workflows.set_default(saved["id"])
+        self.assertTrue(workflows.delete(saved["id"]))
+        self.assertNotEqual(workflows.default_workflow()["id"], saved["id"])
+        self.assertIn(workflows.default_workflow()["id"], [x["id"] for x in workflows.load_all()])
 
     def test_graph_routing_and_verdict(self):
         wf = workflows.builtin_review_loop()

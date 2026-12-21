@@ -1,0 +1,138 @@
+{
+  "version": 1,
+  "format": {
+    "static": "PNG RGBA",
+    "animated": "GIF 24 frames, infinite loop",
+    "single_size": [
+      320,
+      320
+    ],
+    "duo_size": [
+      560,
+      320
+    ]
+  },
+  "characters": {
+    "gpt": {
+      "idle": {
+        "label": "待机",
+        "png": "gpt/idle.png",
+        "gif": "gpt/idle.gif"
+      },
+      "thinking": {
+        "label": "思考",
+        "png": "gpt/thinking.png",
+        "gif": "gpt/thinking.gif"
+      },
+      "typing": {
+        "label": "生成中",
+        "png": "gpt/typing.png",
+        "gif": "gpt/typing.gif"
+      },
+      "success": {
+        "label": "完成",
+        "png": "gpt/success.png",
+        "gif": "gpt/success.gif"
+      },
+      "surprised": {
+        "label": "惊讶",
+        "png": "gpt/surprised.png",
+        "gif": "gpt/surprised.gif"
+      },
+      "sleep": {
+        "label": "休息",
+        "png": "gpt/sleep.png",
+        "gif": "gpt/sleep.gif"
+      },
+      "frustrated": {
+        "label": "生气",
+        "png": "gpt/frustrated.png",
+        "gif": "gpt/frustrated.gif"
+      },
+      "wave": {
+        "label": "问好",
+        "png": "gpt/wave.png",
+        "gif": "gpt/wave.gif"
+      },
+      "smug": {
+        "label": "得意",
+        "png": "gpt/smug.png",
+        "gif": "gpt/smug.gif"
+      }
+    },
+    "ds": {
+      "idle": {
+        "label": "待机",
+        "png": "ds/idle.png",
+        "gif": "ds/idle.gif"
+      },
+      "thinking": {
+        "label": "思考",
+        "png": "ds/thinking.png",
+        "gif": "ds/thinking.gif"
+      },
+      "typing": {
+        "label": "生成中",
+        "png": "ds/typing.png",
+        "gif": "ds/typing.gif"
+      },
+      "success": {
+        "label": "完成",
+        "png": "ds/success.png",
+        "gif": "ds/success.gif"
+      },
+      "surprised": {
+        "label": "惊讶",
+        "png": "ds/surprised.png",
+        "gif": "ds/surprised.gif"
+      },
+      "sleep": {
+        "label": "休息",
+        "png": "ds/sleep.png",
+        "gif": "ds/sleep.gif"
+      },
+      "frustrated": {
+        "label": "生气",
+        "png": "ds/frustrated.png",
+        "gif": "ds/frustrated.gif"
+      },
+      "wave": {
+        "label": "问好",
+        "png": "ds/wave.png",
+        "gif": "ds/wave.gif"
+      },
+      "smug": {
+        "label": "得意",
+        "png": "ds/smug.png",
+        "gif": "ds/smug.gif"
+      }
+    }
+  },
+  "duo": {
+    "collaborating": {
+      "label": "双擎协作",
+      "png": "duo/collaborating.png",
+      "gif": "duo/collaborating.gif"
+    },
+    "celebration": {
+      "label": "双擎庆祝",
+      "png": "duo/celebration.png",
+      "gif": "duo/celebration.gif"
+    },
+    "debate": {
+      "label": "意见不合",
+      "png": "duo/debate.png",
+      "gif": "duo/debate.gif"
+    },
+    "night_shift": {
+      "label": "深夜加班",
+      "png": "duo/night_shift.png",
+      "gif": "duo/night_shift.gif"
+    },
+    "hello": {
+      "label": "一起问好",
+      "png": "duo/hello.png",
+      "gif": "duo/hello.gif"
+    }
+  }
+}

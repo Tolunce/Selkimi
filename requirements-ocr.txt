@@ -1,0 +1,5 @@
+rapidocr-onnxruntime==1.4.4
+onnxruntime>=1.16
+opencv-python>=4.5
+shapely>=2
+pyclipper>=1.3

@@ -1,0 +1,156 @@
+{
+  "defaultProfile": "local",
+  "vision": [
+    "local:8082:vision"
+  ],
+  "profiles": {
+    "local": {
+      "name": "纯本地 · llama.cpp",
+      "worker": "local:8080:coder",
+      "expert": "local:8081:reviewer"
+    },
+    "existing": {
+      "name": "现有双擎 · 使用云端额度",
+      "worker": "DS",
+      "expert": "GPT"
+    }
+  },
+  "budgets": {
+    "economy": [
+      "省额",
+      10,
+      2,
+      3,
+      1
+    ],
+    "balanced": [
+      "均衡",
+      18,
+      4,
+      4,
+      2
+    ],
+    "deep": [
+      "深入",
+      28,
+      7,
+      6,
+      2
+    ]
+  },
+  "chains": {
+    "debug": {
+      "name": "故障修复",
+      "match": [
+        "修复",
+        "崩溃",
+        "bug",
+        "debug"
+      ],
+      "strategy": "auto",
+      "stages": [
+        "定位触发输入与调用点",
+        "核实根因",
+        "设计最小修正",
+        "对照失败用例与正常路径"
+      ]
+    },
+    "feature": {
+      "name": "功能开发",
+      "match": [
+        "新增功能",
+        "功能开发"
+      ],
+      "strategy": "auto",
+      "stages": [
+        "确定入口和接口契约",
+        "实现最小改动",
+        "核对边界与集成"
+      ]
+    },
+    "fullstack": {
+      "name": "前后端协作",
+      "match": [
+        "前后端",
+        "全栈",
+        "full stack"
+      ],
+      "strategy": "team",
+      "stages": [
+        "梳理数据契约",
+        "分别检查前端和服务端",
+        "串行修改接口与调用方",
+        "复核集成和错误响应"
+      ]
+    },
+    "refactor": {
+      "name": "架构与重构",
+      "match": [
+        "重构",
+        "架构",
+        "迁移"
+      ],
+      "strategy": "team",
+      "stages": [
+        "梳理依赖和不变量",
+        "定义兼容边界",
+        "分阶段改造",
+        "复核回退与回归"
+      ]
+    },
+    "performance": {
+      "name": "性能优化",
+      "match": [
+        "性能",
+        "吞吐",
+        "延迟"
+      ],
+      "strategy": "auto",
+      "stages": [
+        "确认基线与工作负载",
+        "定位热点",
+        "局部优化",
+        "对比同口径数据"
+      ]
+    },
+    "review": {
+      "name": "只读审查",
+      "match": [
+        "只读审查"
+      ],
+      "strategy": "review",
+      "stages": [
+        "定位变动与调用方",
+        "按影响列出风险和证据",
+        "核对反例与覆盖"
+      ]
+    },
+    "data": {
+      "name": "数据核对",
+      "match": [
+        "数据清洗",
+        "数据分析"
+      ],
+      "strategy": "auto",
+      "stages": [
+        "确认字段和口径",
+        "处理缺失与重复",
+        "计算与汇总",
+        "抽样和总量核对"
+      ]
+    },
+    "docs": {
+      "name": "文档与说明",
+      "match": [
+        "文档",
+        "README"
+      ],
+      "strategy": "serial",
+      "stages": [
+        "查证原始材料",
+        "按受众整理",
+        "核对术语和示例"
+      ]
+    }
+  }
+}

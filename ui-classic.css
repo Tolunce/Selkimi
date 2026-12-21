@@ -1,0 +1,54 @@
+/* Selkimi · 龙妈与肥鱼 theme. Scoped to <html data-theme="classic">.
+   It deliberately keeps the redesigned warm-white / pine-green / hand-drawn coast
+   palette, serif display type, custom line icons and editorial layout from ui.css.
+   Only the member names, avatars and the busy indicator change. */
+html[data-theme=classic] .working{color:#20594f}
+html[data-theme=classic] .working .signal{display:none}
+html[data-theme=classic] .working:before{content:"";display:inline-block;flex:none;width:74px;height:42px;margin-right:9px;background:url("/mascots/duo/collaborating.png") center/contain no-repeat}
+@media(prefers-reduced-motion:no-preference){html[data-theme=classic] .working:before{background-image:url("/mascots/duo/collaborating.gif")}}
+
+/* Longma and Feiyu: the complete Dual-Engine Mascots V1 pack (320px singles, 560x320 duos). */
+html[data-theme=classic] .avatar.mascot{display:inline-block;flex:none;width:44px;height:44px;background-color:transparent;background-position:center;background-size:contain;background-repeat:no-repeat;border-radius:0;box-shadow:none;color:transparent;font-size:0;vertical-align:middle}
+html[data-theme=classic] .by .avatar.mascot{width:46px;height:46px}
+html[data-theme=classic] .chain .avatar.mascot{width:30px;height:30px}
+html[data-theme=classic] .apPreview{width:60px;height:60px}
+html[data-theme=classic] .apPreview .avatar.mascot{width:56px;height:56px}
+html[data-theme=classic] .member .avatar.mascot{width:44px;height:44px}
+html[data-theme=classic] .avatar.mascot.gpt-idle{background-image:url("/mascots/gpt/idle.png")}
+html[data-theme=classic] .avatar.mascot.gpt-wave{background-image:url("/mascots/gpt/wave.png")}
+html[data-theme=classic] .avatar.mascot.gpt-thinking{background-image:url("/mascots/gpt/thinking.png")}
+html[data-theme=classic] .avatar.mascot.gpt-typing{background-image:url("/mascots/gpt/typing.png")}
+html[data-theme=classic] .avatar.mascot.gpt-success{background-image:url("/mascots/gpt/success.png")}
+html[data-theme=classic] .avatar.mascot.gpt-frustrated{background-image:url("/mascots/gpt/frustrated.png")}
+html[data-theme=classic] .avatar.mascot.gpt-sleep{background-image:url("/mascots/gpt/sleep.png")}
+html[data-theme=classic] .avatar.mascot.gpt-surprised{background-image:url("/mascots/gpt/surprised.png")}
+html[data-theme=classic] .avatar.mascot.gpt-smug{background-image:url("/mascots/gpt/smug.png")}
+html[data-theme=classic] .avatar.mascot.ds-idle{background-image:url("/mascots/ds/idle.png")}
+html[data-theme=classic] .avatar.mascot.ds-wave{background-image:url("/mascots/ds/wave.png")}
+html[data-theme=classic] .avatar.mascot.ds-thinking{background-image:url("/mascots/ds/thinking.png")}
+html[data-theme=classic] .avatar.mascot.ds-typing{background-image:url("/mascots/ds/typing.png")}
+html[data-theme=classic] .avatar.mascot.ds-success{background-image:url("/mascots/ds/success.png")}
+html[data-theme=classic] .avatar.mascot.ds-frustrated{background-image:url("/mascots/ds/frustrated.png")}
+html[data-theme=classic] .avatar.mascot.ds-sleep{background-image:url("/mascots/ds/sleep.png")}
+html[data-theme=classic] .avatar.mascot.ds-surprised{background-image:url("/mascots/ds/surprised.png")}
+html[data-theme=classic] .avatar.mascot.ds-smug{background-image:url("/mascots/ds/smug.png")}
+@media(prefers-reduced-motion:no-preference){
+ html[data-theme=classic] .avatar.mascot.motion.gpt-idle{background-image:url("/mascots/gpt/idle.gif")}
+ html[data-theme=classic] .avatar.mascot.motion.gpt-wave{background-image:url("/mascots/gpt/wave.gif")}
+ html[data-theme=classic] .avatar.mascot.motion.gpt-thinking{background-image:url("/mascots/gpt/thinking.gif")}
+ html[data-theme=classic] .avatar.mascot.motion.gpt-typing{background-image:url("/mascots/gpt/typing.gif")}
+ html[data-theme=classic] .avatar.mascot.motion.gpt-success{background-image:url("/mascots/gpt/success.gif")}
+ html[data-theme=classic] .avatar.mascot.motion.gpt-frustrated{background-image:url("/mascots/gpt/frustrated.gif")}
+ html[data-theme=classic] .avatar.mascot.motion.gpt-sleep{background-image:url("/mascots/gpt/sleep.gif")}
+ html[data-theme=classic] .avatar.mascot.motion.gpt-surprised{background-image:url("/mascots/gpt/surprised.gif")}
+ html[data-theme=classic] .avatar.mascot.motion.gpt-smug{background-image:url("/mascots/gpt/smug.gif")}
+ html[data-theme=classic] .avatar.mascot.motion.ds-idle{background-image:url("/mascots/ds/idle.gif")}
+ html[data-theme=classic] .avatar.mascot.motion.ds-wave{background-image:url("/mascots/ds/wave.gif")}
+ html[data-theme=classic] .avatar.mascot.motion.ds-thinking{background-image:url("/mascots/ds/thinking.gif")}
+ html[data-theme=classic] .avatar.mascot.motion.ds-typing{background-image:url("/mascots/ds/typing.gif")}
+ html[data-theme=classic] .avatar.mascot.motion.ds-success{background-image:url("/mascots/ds/success.gif")}
+ html[data-theme=classic] .avatar.mascot.motion.ds-frustrated{background-image:url("/mascots/ds/frustrated.gif")}
+ html[data-theme=classic] .avatar.mascot.motion.ds-sleep{background-image:url("/mascots/ds/sleep.gif")}
+ html[data-theme=classic] .avatar.mascot.motion.ds-surprised{background-image:url("/mascots/ds/surprised.gif")}
+ html[data-theme=classic] .avatar.mascot.motion.ds-smug{background-image:url("/mascots/ds/smug.gif")}
+}

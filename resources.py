@@ -2,6 +2,7 @@ import os, sys, re, json, subprocess as sp, threading, time, hashlib, zipfile, s
 from pathlib import Path
 import psutil
 import engines
+import providers
 H=Path.home()
 DATA=Path(os.environ["LOCALAPPDATA"])/"DualDeskData"
 DATA.mkdir(exist_ok=True)
@@ -16,6 +17,7 @@ def run(cmd,timeout=12):
 quotaLock=threading.Lock()
 def quota():
     if not quotaLock.acquire(blocking=False):return
+    metrics["quotaLoading"]=True
     try:
         for attempt in range(2):
             try:
@@ -25,7 +27,9 @@ def quota():
             except Exception:
                 metrics["quotaError"]="暂时无法读取"
                 if not attempt:time.sleep(8)
-    finally:quotaLock.release()
+    finally:
+        metrics.pop("quotaLoading",None)
+        quotaLock.release()
 def read_quota():
     with engines.running([engines.locate(),"app-server","--stdio"],str(DATA),threading.Event(),28) as p:
         def send(i,m,a):
@@ -49,7 +53,8 @@ def balance():
     a=u.get("accounting",{})
     book=a.get("books",{}).get(a.get("active"),{})
     metrics.update(balance=u.get("lastBalance"),currency=book.get("currency","CNY"),
-                   btime=(book.get("lastAt") or path.stat().st_mtime*1000)/1000)
+                   btime=(book.get("lastAt") or path.stat().st_mtime*1000)/1000,
+                   todayUsage=u.get("todayUsage"),usageDate=u.get("date"))
 def hardware():
     metrics.update(cpu=round(psutil.cpu_percent()),ram=round(psutil.virtual_memory().percent))
     gpu=run(["nvidia-smi.exe","--query-gpu=utilization.gpu,name","--format=csv,noheader,nounits"],4)
@@ -270,6 +275,17 @@ def scan():
         if not source.exists():
             for name,s in bundled():add("DSH 内置",name,s)
     except Exception:pass
+    from research.packs import BUNDLED
+    for name,pack in BUNDLED.items():
+        path=APP/"bundled_skills"/"research"/name/"SKILL.md"
+        try:
+            if not path.is_file() or path.resolve()!=path or path.stat().st_size>200000:continue
+            body=path.read_text(encoding="utf-8-sig")
+            sid=hashlib.sha256(("selkimi/research/"+name).encode()).hexdigest()[:16]
+            m=re.search(r"(?ms)^description:\s*(.+?)(?=\n(?:---|\w[\w-]*:))",body)
+            desc=" ".join(m[1].lstrip(">|- \n").split()) if m else name
+            catalog[sid]=dict(id=sid,name=name,desc=desc,source="科研工作站",path=str(path),text=body,researchPack=pack)
+        except (OSError,UnicodeError):continue
     global skills
     skills=catalog
     try:_SKILL_INDEX_CACHE.clear()
@@ -432,6 +448,77 @@ def rea_check(path):
     if not text:
         raise ValueError("REA 未返回检查结果。")
     return {"name":target.name,"ok":result.returncode==0,"text":text}
+
+_quotaMonitorLock=threading.Lock()
+_quotaMonitorStarted=False
+
+def _quota_number(value):
+    try:
+        number=float(value)
+        return number if number==number else None
+    except (TypeError,ValueError):
+        return None
+
+def _window_label(minutes):
+    if minutes==10080:return "每周"
+    if minutes and minutes%60==0:return str(minutes//60)+" 小时"
+    if minutes:return str(minutes)+" 分钟"
+    return "额度窗口"
+
+def quota_snapshot(now=None):
+    """Return a display-ready snapshot; never exposes credentials or makes network calls."""
+    now=time.time() if now is None else float(now)
+    qtime=_quota_number(metrics.get("qtime")) or 0.0
+    quota_error=str(metrics.get("quotaError") or "")
+    windows=[]
+    for row in metrics.get("limits") or []:
+        if not isinstance(row,dict):continue
+        used=_quota_number(row.get("usedPercent"))
+        if used is None:continue
+        used=max(0.0,min(100.0,used))
+        minutes=_quota_number(row.get("windowDurationMins"))
+        minutes=int(minutes) if minutes is not None else None
+        windows.append({"label":_window_label(minutes),"minutes":minutes,
+                        "usedPercent":round(used,1),"remainingPercent":round(100.0-used,1),
+                        "resetsAt":_quota_number(row.get("resetsAt"))})
+    stale=bool(qtime and now-qtime>240)
+    gpt_status=("stale" if stale else "ok") if windows else ("error" if quota_error else "loading")
+    if windows and quota_error:gpt_status="stale"
+    gpt={"status":gpt_status,"windows":windows,"updatedAt":qtime or None,
+         "stale":stale,"error":quota_error}
+
+    balance_value=_quota_number(metrics.get("balance"))
+    btime=_quota_number(metrics.get("btime")) or 0.0
+    balance_error=str(metrics.get("balanceError") or "")
+    balance_stale=not btime or now-btime>180
+    if balance_value is None:ds_status="error" if balance_error else "loading"
+    else:ds_status="stale" if balance_stale or balance_error else "ok"
+    deepseek={"status":ds_status,"balance":balance_value,
+              "currency":str(metrics.get("currency") or "CNY"),
+              "todayUsage":_quota_number(metrics.get("todayUsage")),
+              "usageDate":metrics.get("usageDate"),"updatedAt":btime or None,
+              "stale":balance_stale,"error":balance_error}
+
+    try:others=providers.quota_overview()
+    except Exception:others=[]
+    return {"at":now,"refreshing":bool(metrics.get("quotaLoading")),
+            "gpt":gpt,"deepseek":deepseek,"others":others}
+
+def start_quota_monitor():
+    """Start the shared quota/balance cache once per service process."""
+    global _quotaMonitorStarted
+    with _quotaMonitorLock:
+        if _quotaMonitorStarted:return False
+        _quotaMonitorStarted=True
+    for fn,interval in ((balance,4),(quota,90)):
+        threading.Thread(target=periodic,args=(fn,interval),daemon=True,
+                         name="selkimi-"+fn.__name__).start()
+    return True
+
+def refresh_quota():
+    """Refresh in the background so a poll or button click never blocks on Codex."""
+    for fn in (balance,quota):
+        threading.Thread(target=fn,daemon=True,name="selkimi-quota-refresh").start()
 
 def start():
     for f,n in [(balance,4),(hardware,3),(quota,90),(refresh_vm,15)]:periodic(f,n)

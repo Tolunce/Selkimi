@@ -12,12 +12,14 @@ def history(t, query, budget=32000):
     start=int(t.get("contextStart",0))
     for m in t.get("messages",[])[start:]:
         role=m.get("who","")
-        if role=="我":private=bool(m.get("private") or m.get("localOnly"))
+        if role=="我":
+            local=(t.get("adaptive") or {}).get("pair",{}).get("worker","").startswith("local:")
+            private=bool(m.get("private") or m.get("localOnly") or (m.get("localContext") and not local))
         text=str(m.get("text") or "").strip()
         if (private or m.get("private") or m.get("localOnly") or m.get("partial")
             or m.get("superseded") or not text or SENSITIVE.search(text)
             or re.search(r"<<\s*TOOL_CALL|<tool_call>|DSML",text,re.I)):continue
-        if role=="我" and m.get("turn")==t.get("turn") and t.get("turn"):continue
+        if (role=="我" or m.get("visionNote")) and m.get("turn")==t.get("turn") and t.get("turn"):continue
         if m.get("groupProject") is not None and m["groupProject"]!=t.get("project",""):continue
         rows.append((role,text,str(m.get("persona") or "")))
     if not rows:return ""

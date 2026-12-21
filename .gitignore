@@ -2,6 +2,7 @@ __pycache__/
 *.py[cod]
 *.tmp
 .graphlib_vendor/
+.vision_vendor/
 codex-path.txt
 .env
 .env.*

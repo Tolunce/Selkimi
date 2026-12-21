@@ -181,16 +181,31 @@ def builtin_long_horizon() -> dict:
     }
 
 
+def builtin_research() -> dict:
+    from research.workflow import definition
+    return definition()
+
+
 def _default_store() -> dict:
-    items = [builtin_review_loop(), builtin_pair(), builtin_agent_teams(), builtin_long_horizon()]
-    return {"version": 2, "workflows": items, "knownBuiltins": [x["id"] for x in items]}
+    items = _builtin_items()
+    return {"version": 2, "workflows": items, "knownBuiltins": [x["id"] for x in items],
+            "defaultWorkflowId": "builtin-review-loop"}
 
 
 LEGACY_BUILTINS = ("builtin-review-loop", "builtin-quick-pair")
 
 
 def _builtin_items() -> list[dict]:
-    return [builtin_review_loop(), builtin_pair(), builtin_agent_teams(), builtin_long_horizon()]
+    return [builtin_review_loop(), builtin_pair(), builtin_agent_teams(), builtin_long_horizon(), builtin_research()]
+
+
+def _resolved_default(items: list[dict], wanted=None) -> str:
+    ids = [item.get("id") for item in items if isinstance(item, dict)]
+    if wanted in ids:
+        return wanted
+    if "builtin-review-loop" in ids:
+        return "builtin-review-loop"
+    return ids[0] if ids else ""
 
 
 def _load_document() -> dict:
@@ -226,7 +241,11 @@ def _load_document() -> dict:
             changed = True
             if not any(isinstance(item, dict) and item.get("id") == builtin["id"] for item in items):
                 items.append(copy.deepcopy(builtin))
-        doc = {"version": 2, "workflows": items, "knownBuiltins": known}
+        default_id = _resolved_default(items, data.get("defaultWorkflowId"))
+        if data.get("defaultWorkflowId") != default_id:
+            changed = True
+        doc = {"version": 2, "workflows": items, "knownBuiltins": known,
+               "defaultWorkflowId": default_id}
         if changed:
             _write_store(doc)
         return doc
@@ -237,7 +256,32 @@ def _load_document() -> dict:
 
 def load_all() -> list[dict]:
     """Return stored workflows; seed built-ins on first run and merge new ones once."""
-    return copy.deepcopy(_load_document()["workflows"])
+    doc = _load_document()
+    items = copy.deepcopy(doc["workflows"])
+    default_id = _resolved_default(items, doc.get("defaultWorkflowId"))
+    for item in items:
+        if isinstance(item, dict):
+            item["isDefault"] = item.get("id") == default_id
+    return items
+
+
+def default_workflow() -> dict:
+    """Workflow assigned to newly created groups (and migrated unassigned chats)."""
+    for item in load_all():
+        if item.get("isDefault"):
+            wf = copy.deepcopy(item)
+            wf.pop("isDefault", None)
+            return wf
+    return builtin_review_loop()
+
+
+def set_default(wf_id: str) -> dict:
+    doc = _load_document()
+    if not any(isinstance(item, dict) and item.get("id") == wf_id for item in doc["workflows"]):
+        raise ValueError("工作流不存在，请刷新列表")
+    doc["defaultWorkflowId"] = wf_id
+    _write_store(doc)
+    return {"defaultWorkflowId": wf_id}
 
 
 def _write_store(data: dict) -> None:
@@ -250,7 +294,9 @@ def _write_store(data: dict) -> None:
 def get(wf_id: str) -> dict:
     for wf in load_all():
         if wf.get("id") == wf_id:
-            return copy.deepcopy(wf)
+            wf = copy.deepcopy(wf)
+            wf.pop("isDefault", None)
+            return wf
     raise ValueError("工作流不存在，请刷新列表")
 
 
@@ -382,6 +428,7 @@ def normalize(spec: dict) -> dict:
         "max_rounds": max(1, min(8, max_rounds)),
         "max_steps": max(1, min(40, max_steps)),
         "longHorizon": long_horizon,
+        "researchMode": spec.get("researchMode") is True or wf_id == "builtin-research",
         "briefNode": brief_node,
         "nodes": nodes,
         "edges": edges,
@@ -413,6 +460,8 @@ def delete(wf_id: str) -> bool:
     if len(kept) == len(items):
         return False
     doc["workflows"] = kept
+    if doc.get("defaultWorkflowId") == wf_id or doc.get("defaultWorkflowId") not in {x.get("id") for x in kept}:
+        doc["defaultWorkflowId"] = _resolved_default(kept)
     _write_store(doc)
     return True
 

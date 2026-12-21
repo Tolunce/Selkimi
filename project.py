@@ -18,7 +18,7 @@ def file_at(root,rel):
         raise ValueError("拒绝链接或项目外路径")
     if p.exists() and (not p.is_file() or p.stat().st_nlink>1):raise ValueError("目标不是普通文件")
     return p
-def inventory(root):
+def inventory(root,limit=None):
     files=[]
     for parent,dirs,names in os.walk(root):
         dirs[:]=[n for n in dirs if valid(n+"/a.py") and not (Path(parent)/n).is_junction() and not (Path(parent)/n).is_symlink() and not (Path(parent)/n/".git").exists()]
@@ -27,6 +27,7 @@ def inventory(root):
             s=p.relative_to(root).as_posix()
             if valid(s) and not p.is_symlink() and p.is_file() and p.stat().st_nlink==1 and p.stat().st_size<=8000000:files.append(s)
 
+            if limit and len(files)>=limit:return files
     return files
 def inputs(root,files):
     before={}

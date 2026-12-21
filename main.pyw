@@ -9,7 +9,10 @@ if len(sys.argv)>1 and sys.argv[1] in ("--choose","--zip"):
 import jobs as J, resources as R, project as P
 import workflows as W
 import group_tools as G
-import providers,longterm
+import providers,longterm,appearance
+import adaptive_run as A
+import open_dispatch as OD
+import research
 
 HERE=Path(__file__).resolve().parent
 KEY=secrets.token_urlsafe(32)
@@ -20,10 +23,14 @@ pending_projects={}
 ASSETS = {
     "/": ("index.html", "text/html"),
     "/ui.css": ("ui.css", "text/css"),
+    "/ui-classic.css": ("ui-classic.css", "text/css"),
     "/icon.ico": ("icon.ico", "image/x-icon"),
     **{"/" + name: (name, "application/javascript")
-       for name in ("art.js", "app.js", "workflow.js")},
+       for name in ("art.js", "app.js", "workflow.js", "avatar-engine.js")},
 }
+MASCOT_DIR=HERE/"mascots"
+MASCOTS={p.relative_to(MASCOT_DIR).as_posix() for p in MASCOT_DIR.rglob("*") if p.is_file() and p.suffix.lower() in (".png",".gif")}
+AVATAR_TYPES={".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",".webp":"image/webp",".gif":"image/gif"}
 
 def ui_revision():
     h=hashlib.sha1()
@@ -60,6 +67,15 @@ def _focus_existing_window():
     except Exception:pass
     return True
 
+def research_root(t, path):
+    if not path:return None
+    if path==t.get("project"):return G.verified(t)
+    root=G.check_root(path)
+    if pending_projects.get(t["id"])!=(str(root),G.identity(root)):
+        raise ValueError("请重新选择研究项目。")
+    return root
+
+
 def api(d):
     global last
     last=time.time()
@@ -68,8 +84,48 @@ def api(d):
     if op=="state":
         out=J.state(tid)
         out['uiRevision']=ui_revision()
+        out['localOnly']=A.LOCAL_ONLY
+        try:out['vision']=A.configuration()["vision"]
+        except (ValueError,OSError,TypeError,KeyError):out['vision']=[]
         return out
+    if op=="dispatchOptions":return OD.options(A.configuration())
+    if op=="dispatchConfig":return OD.config()
+    if op=="dispatchSave":
+        with J.lock:
+            if J.active:raise ValueError("请等待群聊协作完成后再保存。")
+            cfg=d.get("config")
+            if J.E.flash.SENSITIVE.search(json.dumps(cfg,ensure_ascii=False)):raise ValueError("配置中请勿填写敏感信息。")
+            OD.validate(cfg)
+            if not any(p["worker"].startswith("local:") for p in cfg["profiles"].values()):
+                raise ValueError("请保留至少一个纯本地组合。")
+            tmp=OD.CONFIG.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps(cfg,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+            tmp.replace(OD.CONFIG)
+            return True
+    if op=="checkLocal":
+        import models
+        p=A.configuration()["profiles"][d["profile"]]
+        out=[]
+        for key in ("worker","expert"):
+            m=OD.LOCAL.fullmatch(p[key])
+            if not m:raise ValueError("仅支持检查本机模型。")
+            entries=models.probe(int(m[1]))
+            found=any(x["name"]==m[2] for x in entries.values())
+            out.append(m[2]+" · "+("可用" if found else "服务未启动或未找到同名模型"))
+        return out
+    if op=="deletedGroups":return J.deleted_groups()
+    if op in ("deleteGroup","restoreGroup","purgeGroup"):
+        result=J.manage_group(tid,op)
+        pending_projects.pop(tid,None)
+        return result
+    if A.LOCAL_ONLY and op in ("workflowCompose","quotaRefresh"):
+        raise ValueError("纯本地启动已关闭云端服务。")
     if op=="externalConfig":return providers.admin()
+    if op=="appearance":return appearance.load()
+    if op=="appearanceSave":return appearance.save(d.get("appearance") or {})
+    if op=="quotaRefresh":
+        R.refresh_quota()
+        return R.quota_snapshot()
     if op=="skills":
         if d.get("refresh"):R.scan()
         return R.catalog()
@@ -87,6 +143,16 @@ def api(d):
         root=G.check_root(path)
         pending_projects[tid]=(str(root),G.identity(root))
         return str(root)
+    if op in ("researchFiles","researchColumns"):
+        root=research_root(J.tasks[tid],d.get("path"))
+        if not root:raise ValueError("请先选择项目。")
+        if op=="researchFiles":return research.library.inventory(root)
+        return research.library.columns(root,d["table"])
+    if op=="researchView":
+        return research.view(J.tasks[tid],d["run"],d["file"])
+    if op=="researchSkills":
+        scope=J.tasks[tid] if d.get("reuse") else {}
+        return dict(stages=research.packs.STAGES,items=research.packs.catalog(scope))
     with J.lock:
         if op=="new":return J.create()['id']
         if op=="saveExternalConfig":
@@ -95,7 +161,33 @@ def api(d):
         if op=="workflows":return W.load_all()
         if op=="workflowSave":return W.save(J.validate(d['flow'],False))
         if op=="workflowDelete":return W.delete(d['workflowId'])
+        if op=="workflowSetDefault":return W.set_default(d.get('workflowId'))
         t=J.tasks[tid]
+        if op=="researchStart":
+            path=d.get("path") or ""
+            root=research_root(t,path)
+            topic=str(d.get("text") or (root.name if root else "")).strip()
+            cfg=research.configure(d.get("research") or {},topic,root)
+            if A.LOCAL_ONLY and (not cfg["local"] or cfg["query"]):
+                raise ValueError("纯本地启动下只提供离线分析。")
+            same=d.get("reuse") is True and t["groupFlow"].get("researchMode") and path==t.get("project")
+            if not same:
+                flow=next((w for w in W.load_all() if w["id"]==research.workflow.ID),None)
+                wf=J.validate(flow or W.builtin_research(),not cfg["local"])
+                t=J.create()
+                t.update(project=path,rootIdentity=G.identity(root) if root else None,
+                         allowEdits=False,groupFlow=wf)
+            J.group_send(t,dict(text=topic,research=cfg,images=d.get("images"),vision=d.get("vision","ocr")))
+            pending_projects.pop(tid,None)
+            return t["id"]
+        if op=="dispatchPreview":
+            if tid in J.active:raise ValueError("请等待本轮协作结束。")
+            options=A.settings(t["groupFlow"],t.get("adaptive"))
+            if not options:raise ValueError("请先在项目设置中开启智能分工。")
+            text=str(d.get("text") or "").strip()
+            if not text or len(text)>40000:raise ValueError("请先输入本轮任务。")
+            G.guard_request(t,text)
+            return A.route_for(t,text,options,A.candidates(t))
         if op=="longHorizonOpen":return longterm.reveal(t,d.get("run") or "")
         if op=="longHorizonInfo":return longterm.info(t,d.get("run") or "")
         if op=="interject":
@@ -105,20 +197,25 @@ def api(d):
             return J.interject(t,d["text"])
         if op in ("send","steer"):
             if d.get('groupVersion')!=2:raise ValueError('请刷新工作台。')
+            if A.LOCAL_ONLY and not t.get("adaptive") and not J.image_intake.only_ocr(d):
+                raise ValueError("纯本地启动，请先绑定项目并选用本机智能分工。")
             return J.group_send(t,d,op=='steer')
         if op=="stop":return J.group_stop(t,d.get('turn'))
         if tid in J.active:raise ValueError('群里正在协作，结束后可以调整设置。')
-        if op=='rename':
+        if op=='pinGroup':
+            t['pinned']=bool(d.get("pinned"))
+        elif op=='rename':
             title=str(d.get('title','')).strip()[:70]
             if title:t['title']=title
         elif op=='useWorkflow':
             wf=J.validate(d['flow'])
-            t.update(groupFlow=wf,dsModel=d.get('dsModel','deepseek-flash'),assignments=[],steps=[])
+            t.update(groupFlow=wf,dsModel=d.get('dsModel','deepseek-flash'),assignments=[],steps=[],adaptive=None,dispatchInfo=None)
         elif op=='select':
             t.update(skills=list(dict.fromkeys(i for i in d['skills'] if i in R.skills)),
                      allSkills=bool(d.get('allSkills')),autoSkills=[])
         elif op=='project':
             path=d.get('path','')
+            options=A.settings(t["groupFlow"],d.get("adaptive")) if path and d.get("adaptive") else None
             if path:
                 root=G.check_root(path)
                 if path!=t['project'] and pending_projects.get(tid)!=(str(root),G.identity(root)):
@@ -129,7 +226,10 @@ def api(d):
                 t.update(contextStart=0)
             elif path!=t['project'] or (path and G.identity(root)!=t.get('rootIdentity')):
                 t.update(contextStart=len(t['messages']),steps=[],assignments=[],autoSkills=[])
-            t.update(project=path,legacyProject='',rootIdentity=G.identity(root) if path else None,
+                t.pop('researchConfig',None)
+            if options!=t.get("adaptive") or path!=t["project"]:
+                t.update(dispatchInfo=None,assignments=[],steps=[])
+            t.update(project=path,legacyProject='',rootIdentity=G.identity(root) if path else None,adaptive=options,
                      allowEdits=bool(path and d.get("allowEdits")))
             pending_projects.pop(tid,None)
         else:raise ValueError('不支持该操作。')
@@ -144,12 +244,23 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code);self.send_header("Content-Type",typ+"; charset=utf-8")
         self.send_header("Cache-Control","no-store")
         self.send_header("Referrer-Policy","no-referrer")
-        self.send_header("Content-Security-Policy","default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
+        self.send_header("Content-Security-Policy","default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'")
         self.send_header("Content-Length",str(len(data)));self.end_headers()
         try:self.wfile.write(data)
         except (BrokenPipeError,ConnectionResetError):pass
     def do_GET(self):
         if self.headers.get("Host")!=host:return self.send_error(403)
+        if self.path.startswith("/mascots/"):
+            name=self.path[len("/mascots/"):]
+            if name not in MASCOTS:return self.send_error(404)
+            return self.answer((MASCOT_DIR/name).read_bytes(),AVATAR_TYPES.get((MASCOT_DIR/name).suffix.lower(),"application/octet-stream"))
+        if self.path.startswith("/avatars/"):
+            name=self.path[len("/avatars/"):]
+            suffix=Path(name).suffix.lower()
+            if not name or Path(name).name!=name or suffix not in AVATAR_TYPES:return self.send_error(404)
+            f=appearance.AVATAR_DIR/name
+            if not f.is_file():return self.send_error(404)
+            return self.answer(f.read_bytes(),AVATAR_TYPES[suffix])
         if self.path not in ASSETS:return self.send_error(404)
         f,k=ASSETS[self.path]
         self.answer((HERE/f).read_bytes(),k)
@@ -158,7 +269,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(403)
         try:
             n=int(self.headers["Content-Length"])
-            if not 1<=n<300000:raise ValueError("请求过长")
+            if not 1<=n<17_000_000:raise ValueError("请求过长，图片请分开发送。")
             d=json.loads(self.rfile.read(n))
             self.answer({"result":api(d)})
         except Exception as e:self.answer({"error":str(e)},code=400)
@@ -173,6 +284,9 @@ if __name__=="__main__":
         try:
             prev=json.loads(cache.read_text())
             if R.psutil.Process(prev["pid"]).create_time()==prev["start"] and R.psutil.Process(prev["pid"]).is_running():
+                if A.LOCAL_ONLY and not prev.get("localOnly"):
+                    ctypes.windll.user32.MessageBoxW(0,"普通模式仍在运行。请先退出原服务，再使用纯本地启动。","Selkimi",0)
+                    sys.exit()
                 # Shortcut reuse: focus the existing Selkimi window.
                 if _focus_existing_window():sys.exit()
                 launch(prev["url"]);sys.exit()
@@ -187,7 +301,8 @@ if __name__=="__main__":
     url="http://"+host
     link=url+"/#"+KEY
     if "--test" in sys.argv:print(link,flush=True)
-    else:cache.write_text(json.dumps(dict(pid=os.getpid(),start=R.psutil.Process().create_time(),url=link)))
+    else:cache.write_text(json.dumps(dict(pid=os.getpid(),start=R.psutil.Process().create_time(),url=link,localOnly=A.LOCAL_ONLY)))
+    if not A.LOCAL_ONLY:R.start_quota_monitor()
     try:R.scan()
     except (OSError,ValueError,KeyError):pass
     if "--test" not in sys.argv and not restore:launch(link)

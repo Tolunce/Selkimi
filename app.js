@@ -143,7 +143,7 @@ function coast(){
 try {
  const illustration=document.getElementById('coast')
  if(illustration)illustration.innerHTML=coast()
-}catch(e){console.warn('Selkimi illustration',e)}
+}catch(e){console.warn('Seow illustration',e)}
 ;
 // ---- workspace.js ----
 const $=s=>document.getElementById(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
@@ -152,7 +152,7 @@ const key=location.hash.slice(1)||sessionStorage.keyDesk
 sessionStorage.keyDesk=key
 history.replaceState(null,'','/')
 let reload
-try{reload=JSON.parse(sessionStorage.getItem('Selkimi-reload-draft')||sessionStorage.getItem('tolunce-reload-draft')||'null')}catch{}
+try{reload=JSON.parse(sessionStorage.getItem('Seow-reload-draft')||sessionStorage.getItem('tolunce-reload-draft')||'null')}catch{}
 const editor=$('msg'),dialog=$('dialog'),scrollBox=$('scroll'),drafts=new Map(Object.entries(reload?.draft||{})),sending=new Set()
 let id=reload?.id||sessionStorage.activeGroup||'', t, data, seq=0, timer, toastTimer, composing=false, lastFeed='', oldRevision=''
 let pendingRoom='', navigation=0
@@ -323,7 +323,7 @@ function quotaOthersHTML(list){
  const configured=(Array.isArray(list)?list:[]).filter(x=>x.configured)
  let body=''
  if(!configured.length){
-  body='<p class="quotaEmpty">尚未配置外部模型。可在左侧「模型服务」接入 Gemini、Claude、Qwen 或 OpenAI 兼容 API。</p>'
+  body='<p class="quotaEmpty">尚未配置外部模型。可在左侧「模型服务」接入 Gemini、Qwen 或 OpenAI 兼容 API。本版本不提供 Claude / Anthropic 接口。</p>'
  }else{
   body=configured.map(x=>'<div class="quotaProvider"><b>'+esc(x.label||x.id||'API')+'</b><span>已配置 · '+esc(Number(x.modelCount)||0)+' 个模型</span></div>').join('')+
    '<p class="quotaNote">外部服务按量计费，各家 API 未提供统一的剩余额度查询；额度以服务商控制台为准。</p>'
@@ -369,7 +369,7 @@ const motions=new WeakMap()
 function canMove(){return !reduced.matches&&!document.hidden&&!!Element.prototype.animate}
 function motionPreference(){
  shell.classList.toggle('suspended',document.hidden)
- if(!canMove())for(const a of document.getAnimations())if(a.id==='selkimi')a.cancel()
+ if(!canMove())for(const a of document.getAnimations())if(a.id==='seow')a.cancel()
 }
 document.addEventListener('visibilitychange',motionPreference)
 reduced.addEventListener('change',motionPreference)
@@ -377,7 +377,7 @@ motionPreference()
 function glide(el,from,duration,delay=0,pseudoElement=null){
  if(!el||!canMove())return
  motions.get(el)?.cancel()
- const animation=el.animate([from,{}],{id:'selkimi',duration,delay,pseudoElement,fill:'backwards',easing:'cubic-bezier(.2,.75,.22,1)'})
+ const animation=el.animate([from,{}],{id:'seow',duration,delay,pseudoElement,fill:'backwards',easing:'cubic-bezier(.2,.75,.22,1)'})
  motions.set(el,animation)
 }
 function enter(el,x=0,y=8,duration=200,delay=0){
@@ -397,7 +397,7 @@ function fadeFeed(direction){
  scrollBox.before(old)
  old.scrollTop=scroll
  const exit=old.animate([{opacity},{opacity:0,transform:'translate('+(-direction*10)+'px,'+(direction?0:-6)+'px)'}],
-  {duration:115,easing:'ease-out',id:'selkimi',fill:'forwards'})
+  {duration:115,easing:'ease-out',id:'seow',fill:'forwards'})
  exit.onfinish=exit.oncancel=()=>old.remove()
 }
 // Measure only on navigation. The live editor follows its previous position,
@@ -485,7 +485,7 @@ $('find').onclick=()=>{
  modal('搜索群聊','<input id="query" type="search" placeholder="输入群聊名称" aria-label="群聊名称"><div id="results"></div>')
  const q=$('query')
  q.oninput=()=>{
-  const list=data.tasks.filter(x=>(groupName(x)+' '+x.projectName).toLowerCase().includes(q.value.trim().toLowerCase()))
+  const list=data.tasks.filter(x=>!x.research&&(groupName(x)+' '+x.projectName).toLowerCase().includes(q.value.trim().toLowerCase()))
   $('results').innerHTML=roomList(list,true)||'<p class="muted">找不到相符的群聊</p>'
  }
  q.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('results').querySelector('button')?.click()}
@@ -559,14 +559,16 @@ function render(change=false){
  $('previewRoute').hidden=!t.adaptive||t.running
  $('hint').hidden=!!t.adaptive
  $('quotaWindow').hidden=!!data.localOnly
- setHTML($('groups'),recentGroups(data.tasks))
+ const chatList=recentGroups(data.tasks.filter(x=>!x.research))
+ const projects=w.researchMode?recentGroups(data.tasks.filter(x=>x.research))+'<div class="caption labChats">最近群聊</div>':''
+ setHTML($('groups'),projects+chatList)
  drawPictures()
  setHTML($('route'),route(members))
  const assignments=t.assignments||[]
  const tasks=assignments.map(x=>'<div class="task"><small>'+esc((x.needs?x.owner+' · ':'')+x.member+' · '+x.status)+'</small><div>'+esc(x.task)+'</div><small>验收 · '+esc(x.accept)+'</small>'+(x.needs?'<div class="muted">'+esc((x.needs.length?'依赖 '+x.needs.join('、')+' · ':'')+(x.files?.join('、')||'只读'))+'</div>':'')+'</div>').join('')
  const tasksDone=assignments.filter(x=>x.status==='已提交').length
  const taskFold=assignments.length?'<details class="taskFold" id="taskFold"'+(tasksOpen?' open':'')+'><summary><b>任务分工</b><small>'+tasksDone+' / '+assignments.length+' 已提交</small></summary><div class="taskList">'+tasks+'</div></details>':''
- const settings=dispatchPanel(t)+taskFold+longHorizonHTML(t)+
+ const settings=w.researchMode?labDetails(members):dispatchPanel(t)+taskFold+longHorizonHTML(t)+
  (t.adaptive?'<h4>原工作流<button data-do="flow">查看</button></h4><p>'+esc(w.name)+' · 已暂停</p>':'<h4>工作流<button data-do="flow">编辑</button></h4><b>'+esc(w.name)+'</b>'+roster(members))+
  '<h4>项目<button data-do="project">设置</button></h4><div class="path">'+esc(t.project||'尚未选择项目')+'</div>'+
  (t.legacyProject?'<p>旧项目需要重新选择</p>':'')+
@@ -614,8 +616,8 @@ async function sync(){
   pendingRoom=''
   t=x.current;id=t.id;sessionStorage.activeGroup=id
   if(change){
-   editor.value=(reload?.id===id?reload.msg:drafts.get(id))??''
-   reload=null;activity=false;tasksOpen=false;sessionStorage.removeItem('Selkimi-reload-draft');sessionStorage.removeItem('tolunce-reload-draft')
+   editor.value=(reload?.id===id?reload.msg:drafts.get(id))??(t.researchConfig?.pending?t.researchConfig.topic:'')
+   reload=null;activity=false;tasksOpen=false;sessionStorage.removeItem('Seow-reload-draft');sessionStorage.removeItem('tolunce-reload-draft')
   }
   try{
    render(change)
@@ -624,7 +626,7 @@ async function sync(){
   }catch(e){
    lastFeed=''
    $('status').textContent='界面显示异常，正在重试'
-   console.error('Selkimi render', e)
+   console.error('Seow render', e)
   }
  }catch(e){
   if(s!==seq)return
@@ -634,7 +636,7 @@ async function sync(){
 }
 // Each group owns its draft. Restore the right one after a page refresh too.
 window.addEventListener('pagehide',()=>{
- if(t)sessionStorage.setItem('Selkimi-reload-draft',JSON.stringify({id:t.id,msg:editor.value,draft:Object.fromEntries(drafts)}))
+ if(t)sessionStorage.setItem('Seow-reload-draft',JSON.stringify({id:t.id,msg:editor.value,draft:Object.fromEntries(drafts)}))
 })
 function resize(){editor.style.height='auto';editor.style.height=Math.min(205,Math.max(66,editor.scrollHeight))+'px';drafts.set(id,editor.value)}
 editor.oninput=resize
@@ -644,14 +646,20 @@ editor.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&!composing&&e.keyCode!=
 async function send(){
  if(!t||shell.classList.contains('loading')||pendingRoom||t.id!==id||composing||sending.has(id))return
  const text=editor.value,g=id,pics=pictures.get(g)||[]
- if(t.groupFlow?.researchMode&&!t.running)return openLab(true,text)
+ if(t.groupFlow?.researchMode&&!t.running&&!text.trim())return note('请写下研究目标，或从科研设置选择项目。')
  if(t.running&&t.researchConfig?.local&&t.groupFlow?.researchMode)return note('本地运行结束后可调整参数。')
  if(!text.trim()&&!pics.length)return editor.focus()
  if(loadingImages.has(g))return note('图片正在读取，请稍候')
  if(pics.length&&t.running)return note('图片已保留，请在本轮结束后发送')
  activity=false;sending.add(g);editor.value='';resize();editor.focus()
  try{
-  await api(t.running?'steer':'send',{id:g,text,turn:t.turn,groupVersion:2,images:pics,vision:visionChoice.get(g)||'ocr'})
+  if(t.groupFlow?.researchMode&&!t.running){
+   const prev=t.researchConfig
+   const research=prev&&!prev.demo?{...prev,query:prev.pending?prev.query:''}:{toolchain:'stage'}
+   research.agentMode=$('agentMode').value
+   if(data.localOnly)Object.assign(research,{local:true,toolchain:'off'})
+   await api('researchStart',{id:g,path:t.project||'',reuse:true,text,research,images:pics,vision:visionChoice.get(g)||'ocr'})
+  }else await api(t.running?'steer':'send',{id:g,text,turn:t.turn,groupVersion:2,images:pics,vision:visionChoice.get(g)||'ocr'})
   pictures.delete(g)
   if(id===g){scrollBox.scrollTop=scrollBox.scrollHeight;await sync()}
  }catch(e){
@@ -666,7 +674,7 @@ $('send').onclick=send
 $('stop').onclick=()=>api('stop',{turn:t.turn}).then(sync).catch(error)
 $('new').onclick=async()=>{
  if($('new').disabled)return
- if(t&&groupName(t)==='新群聊'&&!t.running&&!t.project&&!t.messages.length&&!t.events.length&&!editor.value.trim()&&!pictures.get(t.id)?.length&&!t.skills.length&&!t.legacyProject&&t.adaptiveEligible){
+ if(t&&!t.groupFlow?.researchMode&&groupName(t)==='新群聊'&&!t.running&&!t.project&&!t.messages.length&&!t.events.length&&!editor.value.trim()&&!pictures.get(t.id)?.length&&!t.skills.length&&!t.legacyProject&&t.adaptiveEligible){
   dismiss();activity=false;render();editor.focus();note('当前已是空白群聊');return
  }
  $('new').disabled=true
@@ -754,7 +762,8 @@ document.addEventListener('click',e=>{
  if(b.classList.contains('copy'))navigator.clipboard.writeText(b.dataset.copy!==undefined?t.messages[b.dataset.copy].text:b.previousElementSibling.textContent).then(()=>note('已复制')).catch(error)
  if(b.dataset.do==='skills')$('library').click()
  if(b.dataset.do==='project')projectDialog().catch(error)
- if(b.dataset.do==='flow')openWorkflows()
+ if(b.dataset.do==='flow')openWorkflows(b.dataset.stage)
+ if(b.dataset.do==='labOptions')$('labOptions').click()
 })
 function roleOptions(role){
  const choices=[{id:'GPT',label:modelName('GPT')},{id:'DS',label:modelName('DS')},...data.models]
@@ -948,7 +957,7 @@ async function wfSaveCurrent(){
  wfBusy=true;wfNotice='正在保存…';paintWorkflow()
  try{
   let saved=await api('workflowSave',{flow:wfDraft})
-  wfDraft=wfClone(saved);wfList=await api('workflows');wfSel=(wfDraft.nodes||[]).some(n=>n.id===wfSel)?wfSel:wfDraft.start
+  wfDraft=wfClone(saved);wfList=(await api('workflows')).filter(w=>!w.researchMode&&w.id!=='builtin-research');wfSel=(wfDraft.nodes||[]).some(n=>n.id===wfSel)?wfSel:wfDraft.start
   wfBusy=false;wfNotice='已保存：'+wfDraft.name;paintWorkflow();return true
  }catch(e){wfBusy=false;wfNotice='保存失败：'+(e.message||e);paintWorkflow();return false}
 }
@@ -975,12 +984,12 @@ async function wfAction(a,v,el){
  }
  if(a==='wfDefault'){
   if(!(await wfSaveCurrent()))return
-  try{await api('workflowSetDefault',{workflowId:wfDraft.id});wfList=await api('workflows');wfNotice='已设为默认：之后新建的群聊将使用「'+wfDraft.name+'」';paintWorkflow()}catch(e){wfNotice='设置默认失败：'+(e.message||e);paintWorkflow()}
+  try{await api('workflowSetDefault',{workflowId:wfDraft.id});wfList=(await api('workflows')).filter(w=>!w.researchMode&&w.id!=='builtin-research');wfNotice='已设为默认：之后新建的群聊将使用「'+wfDraft.name+'」';paintWorkflow()}catch(e){wfNotice='设置默认失败：'+(e.message||e);paintWorkflow()}
   return
  }
  if(a==='wfDelete'){
   if(!wfDraft.id||!await confirmAction('删除工作流',wfDraft.name+'\n'+(uiLang==='en'?'Existing chats will be kept.':'已有的对话记录会保留。'),'删除',true))return
-  try{await api('workflowDelete',{workflowId:wfDraft.id});wfList=await api('workflows');wfDraft=wfList.length?wfClone(wfList[0]):wfFresh();wfSel=wfDraft.start||null;wfTab=compact.matches?'steps':'advanced';wfNatural=wfDraft.description||'';wfNotice='已删除';paintWorkflow()}catch(e){wfNotice='删除失败：'+(e.message||e);paintWorkflow()}
+  try{await api('workflowDelete',{workflowId:wfDraft.id});wfList=(await api('workflows')).filter(w=>!w.researchMode&&w.id!=='builtin-research');wfDraft=wfList.length?wfClone(wfList[0]):wfFresh();wfSel=wfDraft.start||null;wfTab=compact.matches?'steps':'advanced';wfNatural=wfDraft.description||'';wfNotice='已删除';paintWorkflow()}catch(e){wfNotice='删除失败：'+(e.message||e);paintWorkflow()}
   return
  }
  if(a==='wfAddAgent'){const id=wfNextId('n');wfDraft.nodes.push({id,type:'agent',teamRole:'implementer',owns:'',title:'成员 '+id,role:'DS',effort:'auto',prompt:'你是成员。根据上游输入和用户任务完成分配给你的工作；不确定时说明缺口，不编造事实。',x:20+((wfDraft.nodes.length%3)*230),y:Math.min(282,40+(Math.floor(wfDraft.nodes.length/3)*140))});wfSel=id;wfNotice='';paintWorkflow();return}
@@ -1019,9 +1028,10 @@ document.addEventListener('change',e=>{
   if(node){node.title=node.title.replace(/^(①|②|③) (GPT|DS) /,'$1 ');node.role=el.value;const allowed=node.role==='GPT'?WF_GPT_EFFORTS:WF_DS_EFFORTS;if(!allowed.includes(node.effort))node.effort='auto';paintWorkflow()}
  }
 })
-async function openWorkflows(){
+async function openWorkflows(stage){
+ if(t.groupFlow?.researchMode)return openLabTeam(typeof stage==='string'?stage:'')
  wfNotice='';wfBusy=false
- try{wfList=await api('workflows')}catch(e){return note(e.message||String(e))}
+ try{wfList=(await api('workflows')).filter(w=>!w.researchMode&&w.id!=='builtin-research')}catch(e){return note(e.message||String(e))}
  wfDraft=wfClone(t.groupFlow);wfDS=t.dsModel||'deepseek-flash'
  wfTab=compact.matches?'steps':'advanced';wfSel=wfDraft.start||(wfDraft.nodes[0]||{}).id||null;wfNatural=wfDraft.tier==='simple'?(wfDraft.description||''):''
  modal('工作流','');dialog.classList.add('wfDialog');paintWorkflow()
@@ -1034,10 +1044,10 @@ $('workflows').onclick=openWorkflows
 // (vendored in avatar-engine.js) or use a small image stored by appearance.py.
 let appearanceState={theme:'modern',avatars:{}}
 let appearanceDraft=null,appearanceEdit=null,appearanceUploadRole=null
-const AP_ROLES=['GPT','DS','gemini','claude','qwen','openai']
-const AP_ROLE_LABEL={GPT:'GPT · 龙妈',DS:'DeepSeek · 肥鱼',gemini:'Gemini',claude:'Claude',qwen:'Qwen',openai:'OpenAI 兼容'}
+const AP_ROLES=['GPT','DS','gemini','qwen','openai']
+const AP_ROLE_LABEL={GPT:'GPT · 龙妈',DS:'DeepSeek · 肥鱼',gemini:'Gemini',qwen:'Qwen',openai:'OpenAI 兼容'}
 const AP_STYLE_LABEL={initials:'字母徽章',lorelei:'手绘人物',adventurer:'冒险者',funEmoji:'趣表情',thumbs:'拇指',shapes:'几何'}
-const AP_PALETTE={GPT:'e2ece5',DS:'dce8f3',gemini:'e9e2f7',claude:'f2e4d7',qwen:'e2ebf7',openai:'e8eae6'}
+const AP_PALETTE={GPT:'e2ece5',DS:'dce8f3',gemini:'e9e2f7',qwen:'e2ebf7',openai:'e8eae6'}
 const avatarEngineCache=new Map()
 
 function applyAppearance(a){
@@ -1053,7 +1063,7 @@ function dicebearAvatar(config){
  const key=JSON.stringify([config.style,config.seed,config.background])
  if(avatarEngineCache.has(key))return avatarEngineCache.get(key)
  let src=''
- try{src=window.SelkimiAvatarEngine?.render(config.style,{seed:config.seed,background:config.background})||''}catch(e){console.warn('Selkimi avatar',e)}
+ try{src=window.SeowAvatarEngine?.render(config.style,{seed:config.seed,background:config.background})||''}catch(e){console.warn('Seow avatar',e)}
  avatarEngineCache.set(key,src)
  return src
 }
@@ -1095,9 +1105,9 @@ function avatarPreview(role,state){return avatarMarkup(role,state)||letterAvatar
 function apEscape(s){return esc(s)}
 function appearanceHTML(){
  const d=appearanceDraft||{theme:'modern',avatars:{}}
- let h='<div class="apPanel"><p class="apIntro">把界面风格和每位成员的形象调成你喜欢的样子。设置只保存在这台电脑；默认是全新 Selkimi 外观。</p>'
+ let h='<div class="apPanel"><p class="apIntro">把界面风格和每位成员的形象调成你喜欢的样子。设置只保存在这台电脑；默认是全新 Seow 外观。</p>'
  h+='<section class="apSection"><h4>界面主题</h4><div class="apThemes">'
- for(const [id,title,desc] of [['modern','全新 Selkimi · 默认','暖白纸张、松绿强调色、字母头像'],['classic','龙妈与肥鱼 · 暖白松绿','手绘海岸、衬线字体 · 原版动态形象']]){
+ for(const [id,title,desc] of [['modern','全新 Seow · 默认','暖白纸张、松绿强调色、字母头像'],['classic','龙妈与肥鱼 · 暖白松绿','手绘海岸、衬线字体 · 原版动态形象']]){
   h+='<button type="button" class="apTheme '+id+(d.theme===id?' selected':'')+'" data-av="theme" data-v="'+id+'" aria-pressed="'+(d.theme===id)+'"><span class="apSwatch '+id+'"><i></i><i></i><i></i></span><b>'+title+'</b><small>'+desc+'</small></button>'
  }
  h+='</div></section><section class="apSection"><h4>成员形象</h4><p class="apHint">“跟随主题”使用当前主题默认形象；也可以选择开源 DiceBear 生成，或上传自己的图片。</p><div class="apRoles">'
@@ -1214,11 +1224,11 @@ $('appearance').onclick=()=>openAppearance().catch(error)
 function recentGroups(items){
  const order=[...items].sort((a,b)=>Number(b.pinned)-Number(a.pinned))
  return order.map(x=>{
-  const name=esc(groupName(x)), extra=x.projectName||(!x.empty?'':(drafts.get(x.id)?.trim()||pictures.get(x.id)?.length?'草稿':'尚无消息'))
+  const name=esc(x.research&&x.title==='新群聊'?'未命名课题':groupName(x)), extra=x.projectName||(!x.empty?'':(drafts.get(x.id)?.trim()||pictures.get(x.id)?.length?'草稿':'尚无消息'))
   const sub=extra?'<small>'+esc(extra)+'</small>':''
   const desc=name+' · '+esc(x.status)+' · '+new Date(x.time*1000).toLocaleString('zh-CN')
   return '<div class="groupRow'+(x.id===id?' current':'')+'"><button class="room'+(x.id===id?' active':'')+'" data-id="'+esc(x.id)+'" title="'+desc+'"'+(x.id===id?' aria-current="page"':'')+'>'+
-   icon(x.pinned?'pin':'chat')+'<span>'+name+sub+'</span>'+(x.running?'<i class="signal" title="协作中"></i>':'')+
+   icon(x.pinned?'pin':x.research?'lab':'chat')+'<span>'+name+sub+'</span>'+(x.running?'<i class="signal" title="协作中"></i>':'')+
    '</button><button class="groupMore" aria-label="管理 '+name+'" title="群聊操作" aria-haspopup="dialog" data-group="'+esc(x.id)+'">'+icon('more')+'</button></div>'
  }).join('')
 }
@@ -1382,8 +1392,14 @@ composeBox.ondrop=e=>{if(e.dataTransfer.files.length){e.preventDefault();addPict
 ;
 // ---- research.js ----
 const labSteps=['资料与检索','实验与图表','立项','文献精读','实验设计','结果解读','成稿','复核','归档']
-const labFiles={'paper.md':'文稿','figure.png':'图表','results.csv':'结果表','protocol.md':'实验方案','literature.md':'文献综述','evidence.md':'文献证据','review.md':'审稿意见','manifest.json':'复现记录'}
+const labFiles={'paper.md':'文稿','figure.png':'图表','results.csv':'结果表','protocol.md':'实验方案','literature.md':'文献综述','evidence.md':'文献证据','review.md':'审稿意见','toolchain.md':'工具链','agents.json':'代理记录','requirements.txt':'工作环境','manifest.json':'复现记录'}
 const stageNames={scope:'立项',literature:'文献',design:'实验',analysis:'分析与绘图',paper:'论文',review:'复核'}
+const labToolHelp={
+ stage:'分阶段工具链：全程可读材料与技能；文献阶段可检索并登记 [R#]；设计和分析阶段可剖析数据、运行 Python/PowerShell；写作可写 work/；复核可读源数据独立复算。',
+ full:'全程工具链：每个科研阶段都可读取、检索、剖析、运行 Python/PowerShell 并写 work/。适合需要跨阶段取证的探索性任务，步骤和额度消耗会更多。',
+ readonly:'只读核验：只开放材料读取、文献检索、技能加载和数据列剖析，不执行代码、不写工作区。',
+ off:'仅技能说明：保留纯提示词模式，不真正执行工具调用。'
+}
 function labSkillsUsed(r){
  const stages=Object.entries(r.skills||{}).filter(([,items])=>items.length)
  if(!stages.length)return ''
@@ -1406,7 +1422,8 @@ async function labSkillPicker(current,reuse,selected){
   $('labTotal').textContent=items.length+' 项 · '+repos.length+' 个来源 · 优先 '+selected.size+' 项'
   $('labChosen').innerHTML=items.filter(i=>selected.has(i.id)).map(i=>'<button data-unpin="'+esc(i.id)+'">'+esc(i.name)+' ×</button>').join('')
   $('labHits').innerHTML=matches.map(i=>'<label><input type="checkbox" data-pin="'+esc(i.id)+'" '+(selected.has(i.id)?'checked':'')+'><span>'+
-   '<b>'+esc(i.name)+'</b><small>'+esc(i.label)+' · '+esc(i.repo)+(i.stars?' · ★ '+esc(i.stars):'')+'</small></span></label>').join('')||'<small>本群没有匹配的技能。</small>'
+   '<b>'+esc(i.name)+'</b><small>'+esc(i.label)+' · '+esc(i.repo)+(i.stars?' · ★ '+esc(i.stars):'')+'</small>'+
+   (i.desc?'<small class="labSkillDesc">'+esc(i.desc)+'</small>':'')+'</span></label>').join('')||'<small>本群没有匹配的技能。</small>'
  }
  $('labHits').onchange=e=>{
   const sid=e.target.dataset.pin,item=items.find(i=>i.id===sid)
@@ -1423,25 +1440,64 @@ async function labSkillPicker(current,reuse,selected){
 }
 function renderLab(flow){
  const active=!!flow.researchMode
- $('labQuick').hidden=!active||t.running
+ shell.classList.toggle('labSpace',active)
+ $('listCaption').textContent=active?'科研项目':'最近群聊'
+ editor.setAttribute('aria-label',active?'研究目标':'群消息')
+ $('title').title=active?'重命名课题':'修改群名'
+ $('flowMenu').textContent=active?'科研分工':'工作流'
+ $('paneTitle').textContent=$('info').title=$('info').querySelector('span').textContent=active?'科研团队':'群详情'
  $('research').classList.toggle('labCurrent',active)
- if(active&&!t.running){
-  editor.placeholder='写下研究问题或补充要求，发送前可确认数据、文献与模型…'
-  $('send').title='确认研究设置'
-  $('send').setAttribute('aria-label',$('send').title)
-  $('hint').textContent=''
+ if(!active){sessionStorage.lastChat=id;return}
+ sessionStorage.lastResearch=id
+ $('flowLabel').textContent='科研分工'
+ renderLabConsole()
+ const mode=$('agentMode').value
+ const agents=flow.nodes.filter(n=>n.type==='agent'&&(!['solo','quick'].includes(mode)||n.id===flow.start))
+ setHTML($('labTeamStrip'),agents.map(n=>'<button data-do="flow" data-stage="'+esc(n.id)+'" title="调整分工 · '+esc(n.title)+'">'+badge(n.role)+'<span>'+esc(stageNames[n.id]||n.title)+'<small>'+esc(modelName(n.role))+'</small></span></button>').join(''))
+ const run=t.researchRuns?.at(-1)
+ const local=data.localOnly||(!t.researchConfig?.demo&&t.researchConfig?.local)
+ $('labBadge').textContent=local?'本地处理':mode==='quick'?'直接回答':mode==='solo'?'独立执行':'目标模式'
+ $('agentMode').disabled=!!(local||t.running)
+ $('labTeamStrip').hidden=!!local
+ $('labOptions').hidden=!!t.running
+ $('labPolicy').textContent=local?'仅进行本地分析和归档，不调用模型。':({quick:'首位成员直接回答。只读群聊上下文，不检索、不运行工具。',solo:'首位成员独立完成研究和自查，不派发任务。',delegate:'主智能体规划，成员分工执行，独立复核并持续修订。',cluster:'按课题并行派发研究任务，汇总后撰写和复核。会额外消耗模型额度。'})[mode]
+ if(shell.classList.contains('home')){
+  $('date').textContent='SEOW   /   多智能体协作'
+  $('greeting').textContent='科研群聊'
+  $('room').textContent=t.title==='新群聊'?'新课题':t.title
  }
+ if(t.running){
+  if(run?.status==='进行中')$('status').textContent=mode==='quick'?'回答中':mode==='solo'?'独立执行中':labSteps[run.stage]+' · 第 '+(run.round||1)+' 轮'
+ }else{
+  editor.placeholder=run?'补充材料或提出下一步要求，按 Enter 继续研究…':'描述你的研究目标和希望得到的成果，按 Enter 开始…'
+  $('send').title=run?'继续研究':'启动研究'
+  $('send').setAttribute('aria-label',$('send').title)
+  $('hint').textContent=local?'本地分析':'Enter 启动研究'
+ }
+}
+async function navigateLab(back=false,fresh=false){
+ const request=++navigation
+ dismiss()
+ try{
+  const chats=data.tasks.filter(x=>!x.research)
+  const last=data.tasks.find(x=>x.research&&x.id===sessionStorage.lastResearch)
+  const target=back?(chats.find(x=>x.id===sessionStorage.lastChat)||chats[0])?.id||await api('new'):(!fresh&&last?last.id:await api('researchNew',{fresh:fresh&&!!(editor.value.trim()||pictures.get(id)?.length)}))
+  if(request!==navigation)return
+  pendingRoom=target;activity=false;await sync();editor.focus()
+ }catch(e){error(e)}
 }
 function labCard(r){
  const busy=r.status==='进行中'&&t.running
  const done=r.status==='进行中'&&!busy?'已中断':r.status
  const tabs=Object.keys(labFiles).filter(k=>r.files.includes(k))
- const tag=(r.demo?'模拟数据 · ':'')+(r.n?r.n+' 条有效记录':busy?'准备资料':'研究方案')
+ const tag=r.agentMode==='quick'?'Quick':(r.demo?'模拟数据 · ':'')+(r.n?r.n+' 条有效记录':busy?'准备资料':'研究方案')
  return '<section class="labCard"><div class="row">'+icon('lab')+'<b>科研工作站</b><span class="grow"></span><span class="labTag">'+esc(busy?labSteps[r.stage]:done)+'</span></div>'+
- '<div class="labStats">'+esc(tag)+'<i></i>'+r.refs+' 条文献<i></i>'+(r.local?'本地处理':'模型协作')+'</div>'+
+ '<div class="labStats">'+esc(tag)+'<i></i>'+r.refs+' 条文献<i></i>'+(r.local?'本地处理':'模型协作')+
+ (r.toolCalls?'<i></i>工具调用 '+r.toolCalls+' 次':'')+'</div>'+
  (busy?'<progress max="9" value="'+(r.stage+1)+'"></progress>':'')+
  (r.summary?'<p>'+esc(r.headline||r.summary.split('\n').slice(0,2).join(' '))+'</p>':'')+
  '<small>'+esc(r.notes.join(' '))+'</small>'+
+ (r.pause?'<p class="labAlert">'+esc(r.pause)+'</p>':'')+
  labSkillsUsed(r)+
  (r.issues?.length?'<p class="labAlert">'+esc(r.issues.join(' '))+'</p>':'')+
  (tabs.length?'<div class="row labActions"><button class="primary" data-report="'+r.id+'">查看成果</button><button data-reveal="'+r.id+'">'+icon('folder')+'打开目录</button><small>'+r.files.length+' 个文件</small></div>':'')+'</section>'
@@ -1477,11 +1533,11 @@ function labOptions(values,placeholder=''){
  return (placeholder?'<option value="">'+esc(placeholder)+'</option>':'')+values.map(s=>'<option value="'+esc(s)+'">'+esc(s)+'</option>').join('')
 }
 function openLab(reuse=false, draft=''){
- const current=id, prev=reuse?t.researchConfig||{}:{}, priorPath=t.project||''
+ const current=id, prev=reuse&&!t.researchConfig?.demo?t.researchConfig||{}:{}, priorPath=t.project||''
  let path=priorPath, revision=0, loading=false
  const preferred=new Set(prev.preferred||[])
- modal(reuse?'研究设置':'科研工作站',
- '<div class="labIntro"><div><h2>从课题到论文</h2><span>检索文献　→　设计实验　→　分析绘图　→　写作与复核</span></div><button id="labDemo">运行本地示例</button></div>'+
+ modal('科研设置 · 仅当前项目',
+ '<div class="labIntro"><div><h2>科研工具与资料</h2><span>检索文献　→　设计实验　→　分析绘图　→　写作与复核</span></div><button id="labDemo">运行本地示例</button></div>'+
  '<div class="labForm">'+
  '<label class="labWide">研究问题<textarea rows="2" maxlength="40000" id="labTopic" placeholder="例如，比较两种涂层的耐磨性，写出实验方案并根据实测数据作图。"></textarea></label>'+
  '<div class="labWide"><div class="row"><b>项目资料</b><small id="labPath" class="grow"></small><button id="labPick">'+icon('folder')+'选择文件夹</button><button id="labClear">移除</button></div>'+
@@ -1494,12 +1550,15 @@ function openLab(reuse=false, draft=''){
  '<div class="labWide"><div class="row"><label class="grow" for="labQuery">公开文献检索词 <small>选填</small></label><button id="labFromTopic">填入课题</button></div><input id="labQuery" maxlength="180" placeholder="建议使用英文关键词，留空不联网检索"></div>'+
  '<small class="labWide labPrivacy">仅检索词会发给 Crossref、arXiv 和 Europe PMC。仅选中的 PDF 和项目说明会提取文字。</small>'+
  '<label class="labWide">处理方式<select id="labMode"><option value="team">模型协作 · 综述、实验方案、论文与审稿</option><option value="local">本地处理 · 统计、图表、资料与报告，不调用模型</option></select></label>'+
+ '<label class="labWide" id="labToolchainWrap">科研工具链<select id="labToolchain"><option value="stage">分阶段工具链 · 按职责开放读写、检索、计算与技能</option><option value="full">全程工具链 · 所有科研工具全程可用</option><option value="readonly">只读核验 · 只读材料、文献检索与数据剖析</option><option value="off">仅技能说明 · 不开放工具调用</option></select></label>'+
+ '<small id="labToolHelp" class="labWide labPrivacy"></small>'+
  '<small id="labDisclosure" class="labWide labPrivacy"></small>'+
+ '<details class="labWide labEnvironment"><summary>工作环境 <small id="labRuntime">正在检查依赖…</small></summary><div id="labPackages"></div><small>每轮单独建立 work/，包含输入副本和文献快照。Python 和 PowerShell 使用本机权限，工作目录不提供系统隔离。只需阅读资料可选只读核验。</small></details>'+
  '<details id="labMethods" class="labWide"><summary>科研技能 <small id="labTotal">读取本机技能库…</small></summary>'+
  '<div class="labTools"><input type="search" id="labFilter" placeholder="搜用途、技能或项目" aria-label="搜索科研技能"><select id="labStage" aria-label="选择科研阶段"></select><select id="labRepo" aria-label="选择技能来源"></select></div>'+
- '<small>每阶段按课题自动匹配，勾选可指定优先项。这里只加载方法说明，不运行外部脚本。星标为收录时约数。</small>'+
+ '<small>每阶段按课题自动匹配，勾选可指定优先项。这里登记方法与工具契约；模型只能调用科研工具链白名单中的本机工具，不会自动执行技能目录里的外部脚本。星标为收录时约数。</small>'+
  '<div id="labChosen"></div><div id="labHits"></div></details></div>'+
- '<div class="row labBottom"><small class="grow" id="labDestination"></small><button id="labStart" class="primary">开始研究 '+icon('arrow')+'</button></div>')
+ '<div class="row labBottom"><small class="grow" id="labDestination"></small><button id="labSave">仅保存设置</button><button id="labStart" class="primary">开始研究 '+icon('arrow')+'</button></div>')
  dialog.classList.add('labDialog')
  const topic=$('labTopic'), go=$('labStart'), demo=$('labDemo'), table=$('labTable'), brief=$('labBrief'), method=$('labMethod'), x=$('labX'), y=$('labY'), checks=$('labChecks')
  const live=()=>dialog.open&&$('labTopic')===topic
@@ -1511,6 +1570,7 @@ function openLab(reuse=false, draft=''){
   $('labQuery').focus()
  }
  $('labMode').value=(prev.local||data.localOnly)?'local':'team'
+ $('labToolchain').value=labToolHelp[prev.toolchain]?prev.toolchain:'stage'
  if(data.localOnly){
   $('labMode').disabled=true
   $('labQuery').value=''
@@ -1519,17 +1579,21 @@ function openLab(reuse=false, draft=''){
   $('labFromTopic').hidden=true
  }
  function status(){
-  const same=reuse&&path===priorPath
+  const same=reuse&&(path===priorPath||(!t.messages.length&&!t.events.length))
   const count=reuse?pictures.get(current)?.length:0
-  $('labDestination').textContent=(same?'本群新建一轮':'新建独立科研群')+' · 原文件只读'+(count?' · 含 '+count+' 张图片':'')
-  $('labDisclosure').textContent=$('labMode').value==='team'?'本群模型会收到研究问题、已选材料节选、统计摘要和相关群历史。协作会使用模型额度。':data.localOnly?'离线分析，不调用模型。':'不向模型发送资料。填写公开检索词后，仍会向文献平台发送该词。'
-  $('labMethods').hidden=$('labMode').value!=='team'
+  const team=$('labMode').value==='team'
+  $('labDestination').textContent=(same?'本项目新建一轮':'新建科研项目')+' · 原文件只读'+(count?' · 含 '+count+' 张图片':'')
+  $('labDisclosure').textContent=team?'项目模型会收到研究问题、已选材料节选、统计摘要和本项目历史。协作会使用模型额度。':data.localOnly?'离线分析，不调用模型。':'不向模型发送资料。填写公开检索词后，仍会向文献平台发送该词。'
+  $('labMethods').hidden=!team
+  $('labToolchainWrap').hidden=$('labToolHelp').hidden=!team
+  $('labToolchain').disabled=!team
+  $('labToolHelp').textContent=team?(labToolHelp[$('labToolchain').value]||labToolHelp.stage):''
   $('labPath').textContent=path?path.split(/[\\/]/).pop():'未选择'
   $('labPath').title=path
   $('labClear').hidden=!path
   $('labPick').disabled=$('labClear').disabled=loading
   demo.disabled=method.disabled=x.disabled=y.disabled=loading
-  go.disabled=loading
+  $('labSave').disabled=go.disabled=loading
  }
  function params(){
   $('labParams').hidden=!table.value
@@ -1590,34 +1654,165 @@ function openLab(reuse=false, draft=''){
  }
  $('labClear').onclick=()=>{path='';files()}
  $('labMode').onchange=status
+ $('labToolchain').onchange=status
  table.onchange=()=>columns()
  method.onchange=params
- async function start(isDemo){
+ async function start(isDemo,saveOnly=false){
   if(loading||go.disabled)return
   const local=isDemo||$('labMode').value==='local'
   const text=isDemo?'模拟数据上的一元回归与均值基线比较':topic.value.trim()
-  if(!isDemo&&!path&&!text){topic.focus();return note('请填写课题或选择项目文件夹。')}
-  const research=isDemo?{local:true,demo:true}:{local,query:$('labQuery').value.trim(),brief:brief.value,table:table.value,method:method.value,x:x.value,y:y.value,papers:[...checks.querySelectorAll(':checked')].map(box=>box.value)}
-  go.disabled=demo.disabled=true
+  if(!saveOnly&&!isDemo&&!path&&!text){topic.focus();return note('请填写课题或选择项目文件夹。')}
+  const research=isDemo?{local:true,demo:true,toolchain:'off'}:{local,toolchain:local?'off':$('labToolchain').value,query:$('labQuery').value.trim(),brief:brief.value,table:table.value,method:method.value,x:x.value,y:y.value,papers:[...checks.querySelectorAll(':checked')].map(box=>box.value)}
+  $('labSave').disabled=go.disabled=demo.disabled=true
   try{
+   research.agentMode=$('agentMode').value
    if(!local)research.preferred=[...preferred]
-   const images=reuse&&!isDemo?pictures.get(current)||[]:[]
-   if(images.length&&path!==priorPath)throw Error('换项目时请先移除原群的图片。')
+   const images=reuse&&!isDemo&&!saveOnly?pictures.get(current)||[]:[]
+   if(images.length&&path!==priorPath&&t.messages.length)throw Error('换项目时请先移除原群的图片。')
    if(images.length&&local)throw Error('本地处理不发送图片，请移除图片或选择模型协作。')
-   const target=await api('researchStart',{id:current,path:isDemo?'':path,reuse:reuse&&!isDemo,text,research,images,vision:visionChoice.get(current)||'ocr'})
+   const target=await api(saveOnly?'researchSave':'researchStart',{id:current,path:isDemo?'':path,reuse:reuse&&!isDemo,text,research,images,vision:visionChoice.get(current)||'ocr'})
    if(!live())return
-   if(reuse&&!isDemo&&target===current){pictures.delete(current);editor.value='';resize()}
+   if(saveOnly){
+    drafts.set(target,text)
+    if(target===id){editor.value=text;resize()}
+   }else if(reuse&&!isDemo&&target===current){pictures.delete(current);drafts.delete(current);if(id===current){editor.value='';resize()}}
    dialog.close();activity=false;navigation++;pendingRoom=target;lastFeed='';await sync()
+   if(saveOnly)note('已保存科研设置，发送消息后开始协作。')
    scrollBox.scrollTop=scrollBox.scrollHeight
-  }catch(e){error(e);go.disabled=demo.disabled=false}
+  }catch(e){error(e);if(live())$('labSave').disabled=go.disabled=demo.disabled=false}
  }
+ $('labSave').onclick=()=>start(false,true)
+ api('researchEnvironment').then(env=>{
+  if(!live())return
+  $('labRuntime').textContent='Python '+env.python+' · '+(env.missing.length?'缺少 '+env.missing.join('、'):'核心依赖齐全')
+  $('labPackages').innerHTML=Object.entries(env.packages).map(([pkg,v])=>'<span class="chip">'+esc(pkg)+' '+esc(v||'未安装')+'</span>').join('')
+ }).catch(e=>{if(live())$('labRuntime').textContent=e.message})
  go.onclick=()=>start(false)
  demo.onclick=()=>start(true)
  files(reuse)
  labSkillPicker(current,reuse,preferred).catch(e=>{if(live())$('labTotal').textContent=e.message})
  topic.focus()
 }
-$('research').onclick=()=>openLab()
-$('labQuick').onclick=()=>openLab(true,editor.value)
+$('research').onclick=()=>navigateLab()
+$('labNew').onclick=()=>navigateLab(false,true)
+$('labBack').onclick=()=>navigateLab(true)
+$('labOptions').onclick=()=>openLab(true,editor.value)
+
+function labDetails(members){
+ const cfg=t.researchConfig||{}
+ return '<h4>科研分工<button data-do="flow">调整</button></h4>'+roster(members)+
+ '<h4>科研工具与资料<button data-do="labOptions" '+(t.running?'disabled':'')+'>设置</button></h4><p class="path">'+esc(t.project||'未绑定目录')+'</p>'+
+ '<p>'+esc(cfg.table||'无数据表')+' · '+(cfg.papers?.length||0)+' 份 PDF</p>'+
+ '<h4>共享技能<button data-do="skills">管理</button></h4><p>'+esc(t.allSkills?'全库可用':'已选 '+t.skills.length+' 项')+'</p>'
+}
+function openLabTeam(stage){
+ const current=id, nodes=t.groupFlow.nodes.filter(n=>n.type==='agent')
+ modal('科研分工 · 仅当前项目','<small>可分别指定模型、思考强度和职责。撰写与复核须使用不同模型。Quick 和 Solo 仅使用首位成员。</small>'+
+ '<div id="labAgents">'+nodes.map((n,i)=>'<section class="labAgent"><div class="row"><strong>'+esc(n.title)+'</strong>'+
+ '<select aria-label="负责模型">'+roleOptions(n.role)+'</select><select aria-label="思考强度">'+wfEffortOptions(n.role,n.effort)+'</select></div>'+
+ '<details '+(stage===n.id?'open':'')+'><summary>职责与交付要求</summary><textarea aria-label="职责" rows="5" maxlength="12000">'+esc(n.prompt)+'</textarea></details></section>').join('')+
+ '</div><label>DeepSeek 版本<select id="labDS">'+Object.entries(data.dsModels).map(([k,v])=>'<option value="'+esc(k)+'">'+esc(v)+'</option>').join('')+'</select></label>'+
+ '<div class="row labBottom"><small class="grow">'+(t.running?'本轮结束后可修改':'不影响普通群聊和其他科研项目')+'</small><button class="primary" id="saveLabTeam">保存分工</button></div>')
+ dialog.classList.add('labDialog')
+ $('labDS').value=t.dsModel
+ const rows=[...$('labAgents').children],save=$('saveLabTeam')
+ rows.forEach(row=>{
+  const [role,effort]=row.querySelectorAll('select')
+  role.onchange=()=>effort.innerHTML=wfEffortOptions(role.value,'auto')
+ })
+ if(stage)rows[nodes.findIndex(n=>n.id===stage)]?.scrollIntoView({block:'center'})
+ if(t.running){for(const el of $('modal').querySelectorAll('input,select,textarea,button'))el.disabled=true;return}
+ save.onclick=async()=>{
+  const members={}
+  rows.forEach((row,i)=>{
+   const [role,effort]=row.querySelectorAll('select')
+   members[nodes[i].id]={role:role.value,effort:effort.value,prompt:row.querySelector('textarea').value}
+  })
+  save.disabled=true
+  try{
+   await api('researchTeam',{id:current,members,dsModel:$('labDS').value})
+   if(save===$('saveLabTeam'))dialog.close()
+   await sync();note('已保存本项目的科研分工')
+  }catch(e){error(e);save.disabled=false}
+ }
+}
+
+
+const labModes=new Map(),seenQuestions=new Set()
+$('agentMode').onchange=()=>{
+ labModes.set(id,$('agentMode').value)
+ renderLab(t.groupFlow)
+}
+$('labConsole').onclick=()=>{
+ modal('科研任务控制台','<div id="labQuestion"></div><div id="labJobs"></div>'+
+ '<div id="labCommand"><div class="row"><select id="labTarget" aria-label="执行对象"></select><input id="labInstruction" maxlength="400" placeholder="派发任务、发消息或添加待办"><button id="labDispatch">发送</button></div></div>'+
+ '<h3>定时任务</h3><div id="labTimers"></div><div class="row"><input id="labCron" aria-label="Cron 时间" value="0 9 * * 1-5"><button id="addCron">创建</button></div>'+
+ '<textarea rows="2" maxlength="4000" id="cronGoal" placeholder="定时发送到本项目的研究目标"></textarea>'+
+ '<small>本机时间，依次为分、时、日、月、星期（周日为 0）。示例为工作日 9 点。启用后按项目配置执行并消耗额度，服务关闭不运行，项目忙时跳过。</small>')
+ dialog.classList.add('labDialog')
+ $('labDispatch').onclick=()=>{
+  const value=$('labInstruction').value.trim(),target=$('labTarget').value
+  if(!value)return note('请填写任务或消息。')
+  const [kind,who]=target.split('/')
+  if(kind==='todo')labAction('TodoWrite',{todos:[...(t.researchConsole.todos||[]),{content:value,status:'pending'}]})
+  else if(kind==='task')labAction('TaskCreate',{stage:who,prompt:value})
+  else labAction('SendMessage',{to:who,message:value})
+  $('labInstruction').value=''
+ }
+ $('addCron').onclick=()=>labAction('CronCreate',{cron:$('labCron').value,prompt:$('cronGoal').value})
+ renderLabConsole()
+}
+async function labAction(name,args){
+ try{
+  await api('researchControl',{run:t.researchConsole?.run,name,args})
+  $('warning').textContent=''
+  await sync()
+ }catch(e){error(e)}
+}
+function renderLabConsole(){
+ const c=t.researchConsole||{},jobs=c.tasks||[],q=c.question,timers=t.researchCrons||[]
+ const live=t.running&&c.run&&!c.closed,waiting=live&&q?.status==='waiting'
+ const mode=labModes.get(id)||t.researchConfig?.agentMode||'delegate'
+ $('agentMode').value=t.running&&c.mode?c.mode:mode
+ $('labConsole').classList.toggle('waiting',!!waiting)
+ $('labLive').textContent=waiting?'等待回答':c.plan&&live?'只读规划中':jobs.length?jobs.filter(j=>j.status==='completed').length+' / '+jobs.length+' 项交付':timers.length?timers.filter(x=>x.enabled).length+' 个定时任务已启用':''
+ if(waiting&&!dialog.open&&!seenQuestions.has(q.id)){seenQuestions.add(q.id);$('labConsole').click();return}
+ if(!dialog.open||!$('labJobs'))return
+ const command=live&&c.mode!=='quick'&&t.researchConfig?.toolchain!=='off'
+ $('labCommand').hidden=!command
+ const target=$('labTarget'),choice=target.value
+ setHTML(target,'<option value="todo">添加待办</option>'+(['delegate','cluster'].includes(mode)?
+ ['literature','design','analysis','paper'].map(k=>'<option value="task/'+k+'">派发 · '+stageNames[k]+'</option>').join('')+
+ jobs.map(j=>'<option value="msg/'+esc(j.id)+'">消息 · '+esc(j.id)+'</option>').join(''):''))
+ if([...target.options].some(o=>o.value===choice))target.value=choice
+ setHTML($('labQuestion'),waiting?'<h3>需要你补充</h3><small>截至 '+new Date(q.deadline*1000).toLocaleTimeString()+'</small>'+
+ q.questions.map((x,i)=>'<label>'+esc(x.question)+'<input list="labQ'+i+'" maxlength="2000" placeholder="选择建议或直接输入"><datalist id="labQ'+i+'">'+x.options.map(o=>'<option value="'+esc(o)+'"></option>').join('')+'</datalist></label>').join('')+
+ '<div class="row"><button id="labAnswer" class="primary">提交回答</button><button id="labSkip">跳过</button></div>':
+ q?'<p>提问状态 · '+esc(({answered:'已回答',skipped:'已跳过',timeout:'已超时',interrupted:'已打断'})[q.status]||'已结束')+'</p>':'')
+ if(waiting){
+  $('labAnswer').onclick=()=>labAction('Answer',{id:q.id,answers:[...$('labQuestion').querySelectorAll('input')].map(el=>el.value)})
+  $('labSkip').onclick=()=>labAction('Answer',{id:q.id,skip:true})
+ }
+ const state={pending:'待启动',queued:'等待',running:'执行中',completed:'完成',stopping:'停止中',stopped:'已停止',failed:'失败'}
+ setHTML($('labJobs'),'<h3>后台任务'+(live&&c.tree?' · 独立副本 '+esc(c.tree):'')+'</h3>'+
+ (jobs.map(j=>'<section class="labJob"><div class="row"><b>'+esc(j.id)+' · '+esc(modelName(j.role))+'</b><small>'+esc(state[j.status])+'</small>'+
+ (live&&j.status==='pending'?'<button data-begin="'+esc(j.id)+'">启动</button>':'')+
+ (live&&['pending','queued','running'].includes(j.status)?'<button data-halt="'+esc(j.id)+'">停止</button>':'')+'</div>'+esc(j.prompt)+
+ (j.output?'<details><summary>查看输出</summary><pre>'+esc(j.output)+'</pre></details>':'')+'</section>').join('')||'<small>暂无后台任务</small>')+
+ (c.messages||[]).map(m=>'<p>'+esc(m.sender)+' → '+esc(m.to)+'　'+esc(m.message)+'</p>').join('')+
+ '<h3>待办</h3>'+(c.todos||[]).map((v,i)=>'<label class="row"><input type="checkbox" data-todo="'+i+'" '+(v.status==='completed'?'checked ':'')+(command?'':'disabled')+'>'+esc(v.content)+'</label>').join(''))
+ $('labJobs').onclick=e=>{
+  const {halt,todo,begin}=e.target.dataset
+  if(begin)labAction('TaskUpdate',{id:begin,status:'in_progress'})
+  if(halt)labAction('TaskStop',{id:halt})
+  if(todo!==undefined)labAction('TodoWrite',{todos:c.todos.map((v,i)=>i===Number(todo)?{...v,status:e.target.checked?'completed':'pending'}:v)})
+ }
+ setHTML($('labTimers'),timers.map(x=>'<section class="labJob">'+esc(x.prompt)+'<div class="row"><code>'+esc(x.cron)+'</code><small class="grow">'+esc(x.status)+'</small><button data-timer="'+esc(x.id)+'">'+(x.enabled?'暂停':'启用')+'</button><button data-remove="'+esc(x.id)+'">删除</button></div></section>').join(''))
+ $('labTimers').onclick=e=>{
+  const {timer,remove}=e.target.dataset
+  if(timer)labAction('CronToggle',{id:timer})
+  if(remove)labAction('CronDelete',{id:remove})
+ }
+}
 ;
 sync()

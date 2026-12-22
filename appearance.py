@@ -1,8 +1,8 @@
-"""Local look-and-feel preferences for Selkimi (theme + member avatars).
+"""Local look-and-feel preferences for Seow (theme + member avatars).
 
 The shipped default is the modern letter badges and light paper UI.  The
 optional classic theme keeps the same warm-white, pine-green coastal look and
-uses Selkimi's Longma/Feiyu mascots from the complete mascot pack.  Custom
+uses Seow's Longma/Feiyu mascots from the complete mascot pack.  Custom
 avatars are DiceBear definitions or small locally stored image files; nothing
 is uploaded anywhere.
 """
@@ -21,7 +21,7 @@ DATA = Path(os.environ.get("LOCALAPPDATA", "")) / "DualDeskData"
 FILE = DATA / "appearance.json"
 AVATAR_DIR = DATA / "avatars"
 THEMES = ("modern", "classic")
-AVATAR_KEYS = ("GPT", "DS", "gemini", "claude", "qwen", "openai")
+AVATAR_KEYS = ("GPT", "DS", "gemini", "qwen", "openai")
 AVATAR_STYLES = ("initials", "lorelei", "adventurer", "funEmoji", "thumbs", "shapes")
 MAX_IMAGE_BYTES = 160000
 

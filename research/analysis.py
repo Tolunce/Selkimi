@@ -203,7 +203,7 @@ def plot(folder, cfg, info, values):
     with mpl.rc_context({"font.family": family, "font.size": 9, "pdf.fonttype": 42,
                          "axes.spines.right": False, "axes.spines.top": False, "text.parse_math": False,
                          "text.usetex": False, "axes.unicode_minus": False, "axes.edgecolor": grey,
-                         "xtick.color": "#35443f", "ytick.color": "#35443f", "svg.hashsalt": "selkimi"}):
+                         "xtick.color": "#35443f", "ytick.color": "#35443f", "svg.hashsalt": "seow"}):
         method, y = cfg["method"], short(info["y"])
         fig = Figure(figsize=(7.15, 3.3), layout="constrained")
         if method == "groups":

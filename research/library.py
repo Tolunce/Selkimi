@@ -118,18 +118,77 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+_SEARCH_STOP = {"the","of","and","for","with","from","that","this","into","using","based","via","study","review","analysis"}
+_SEARCH_GENERIC = {"machine","learning","model","models","modeling","modelling","prediction","predict","predictive","predicting","data","method","methods","approach","approaches","technique","techniques","deep","neural","network","networks","artificial","intelligence","application","applications","research","paper","papers","about"}
+_SEARCH_PHRASES = ("machine learning","deep learning","reinforcement learning","transfer learning","federated learning",
+                   "neural network","neural networks","large language model","large language models","artificial intelligence",
+                   "computer vision","graph neural network","graph neural networks")
+
+
+def _search_words(query):
+    return list(dict.fromkeys(w for w in re.findall(r"[a-z][a-z0-9-]{2,}", str(query).lower()) if w not in _SEARCH_STOP))[:16]
+
+
+def _arxiv_query(query):
+    """Turn a keyword string into an actual arXiv field query.
+
+    ``all:`` without AND binds loosely to the first word; a natural-language
+    query was therefore returning unrelated papers. Plain keyword input is
+    converted to explicit AND terms (quoted phrases are preserved).
+    """
+    raw=str(query).strip()
+    if re.search(r"\b(?:all|ti|abs|au|cat|co|jr):|\b(?:AND|OR|ANDNOT)\b",raw):
+        return raw
+    phrases=[re.sub(r'["\\]',' ',p).strip()[:100] for p in re.findall(r'"([^"]{2,100})"',raw)]
+    rest=re.sub(r'"[^"]{1,100}"',' ',raw)
+    low=" "+rest.lower()+" "
+    for phrase in _SEARCH_PHRASES:
+        if " "+phrase+" " in low:
+            phrases.append(phrase)
+            rest=re.sub(r"\b"+re.escape(phrase)+r"\b"," ",rest,flags=re.I)
+            low=" "+rest.lower()+" "
+    phrases=list(dict.fromkeys(p.lower() if p.lower() in _SEARCH_PHRASES else p for p in phrases))
+    words=[w for w in _search_words(rest) if w not in _SEARCH_GENERIC]
+    domain=[f"all:{w}" for w in words[:5]]
+    clauses=[f'all:"{p}"' for p in phrases if p]
+    if domain:
+        clauses.append("("+" OR ".join(domain)+")" if len(domain)>1 else domain[0])
+    if clauses:
+        return " AND ".join(clauses)
+    if words:
+        return " AND ".join(f"all:{w}" for w in words[:6])
+    return "all:"+re.sub(r"\s+"," ",raw)[:180]
+
+
+def _rank_public_rows(rows, query):
+    """Keep Crossref's best match first, then prefer actual topic-word overlap.
+
+    Crossref uses OR-like bibliographic matching, so additive generic terms
+    such as "lightweight model" can pull in unrelated software papers. Topic
+    words (not generic ML words) get extra weight; this is only a ranking
+    heuristic over the real returned records, never a source of new records.
+    """
+    words=_search_words(query)
+    if not words:
+        return rows
+    def score(item):
+        text=(str(item.get("title") or "")+" "+str(item.get("excerpt") or "")[:1800]+" "+str(item.get("journal") or "")).lower()
+        return sum((1 if w in _SEARCH_GENERIC else 3) for w in words if w in text)
+    return [row for _,row in sorted(enumerate(rows),key=lambda pair:(-score(pair[1]),pair[0]))]
+
+
 def lookup(source, query):
     if source == "Crossref":
         base = "https://api.crossref.org/works?"
-        params = {"query.bibliographic": query, "rows": 6, "filter": "has-abstract:true"}
+        params = {"query.bibliographic": query, "rows": 12, "filter": "has-abstract:true"}
     elif source == "arXiv":
         base = "https://export.arxiv.org/api/query?"
-        params = {"search_query": "all:"+query, "max_results": 5}
+        params = {"search_query": _arxiv_query(query), "max_results": 6}
     else:
         base = "https://www.ebi.ac.uk/europepmc/webservices/rest/search?"
         params = {"query": query, "format": "json", "resultType": "core", "pageSize": 5}
     req = urllib.request.Request(base+urllib.parse.urlencode(params),
-                                 headers={"User-Agent": "Selkimi/1.4 (research desktop)", "Accept": "application/json"})
+                                 headers={"User-Agent": "Seow/1.4 (research desktop)", "Accept": "application/json"})
     with urllib.request.build_opener(NoRedirect).open(req, timeout=9) as r:
         raw = r.read(3_000_000)
     if source == "arXiv":
@@ -150,6 +209,7 @@ def lookup(source, query):
         values = doc["message"]["items"]
     else:
         values = doc["resultList"]["result"]
+    rows = []
     for item in values:
         if source == "Crossref":
             title = (item.get("title") or [""])[0]
@@ -166,9 +226,13 @@ def lookup(source, query):
         if not title:
             continue
         abstract = clean(abstract, 2400)
-        yield dict(source=source, title=clean(title), authors=clean(authors, 800), year=clean(year, 4),
-                   journal=clean(journal), doi=doi.lower() if DOI.fullmatch(doi or "") else "",
-                   level="摘要节选" if abstract else "仅题录", excerpt=abstract)
+        rows.append(dict(source=source, title=clean(title), authors=clean(authors, 800), year=clean(year, 4),
+                         journal=clean(journal), doi=doi.lower() if DOI.fullmatch(doi or "") else "",
+                         level="摘要节选" if abstract else "仅题录", excerpt=abstract))
+    if source in ("Crossref","Europe PMC"):
+        rows=_rank_public_rows(rows,query)
+    for row in rows:
+        yield row
 
 
 def collect(task, cfg, check):

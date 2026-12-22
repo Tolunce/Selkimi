@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-os.environ["LOCALAPPDATA"] = tempfile.mkdtemp(prefix="Selkimi-lang-test-")
+os.environ["LOCALAPPDATA"] = tempfile.mkdtemp(prefix="Seow-lang-test-")
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))

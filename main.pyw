@@ -13,6 +13,7 @@ import providers,longterm,appearance
 import adaptive_run as A
 import open_dispatch as OD
 import research
+import mobile_bridge
 
 HERE=Path(__file__).resolve().parent
 KEY=secrets.token_urlsafe(32)
@@ -39,7 +40,7 @@ def ui_revision():
         h.update(f"{name}:{st.st_mtime_ns}:{st.st_size}".encode())
     return h.hexdigest()[:16]
 
-def _selkimi_windows():
+def _seow_windows():
     """Visible top-level Edge app windows whose title is our product."""
     u=ctypes.windll.user32;out=[]
     @ctypes.WINFUNCTYPE(ctypes.c_bool,ctypes.c_void_p,ctypes.c_void_p)
@@ -49,7 +50,7 @@ def _selkimi_windows():
                 n=u.GetWindowTextLengthW(h)
                 if n:
                     b=ctypes.create_unicode_buffer(n+1);u.GetWindowTextW(h,b,n+1)
-                    if b.value.casefold()=="selkimi" or b.value.casefold().startswith("selkimi - microsoft edge"):out.append(int(h))
+                    if b.value.casefold()=="seow" or b.value.casefold().startswith("seow - microsoft edge"):out.append(int(h))
         except Exception:pass
         return True
     try:u.EnumWindows(cb,0)
@@ -57,7 +58,7 @@ def _selkimi_windows():
     return out
 
 def _focus_existing_window():
-    hs=_selkimi_windows()
+    hs=_seow_windows()
     if not hs:return False
     try:
         u=ctypes.windll.user32
@@ -150,11 +151,26 @@ def api(d):
         return research.library.columns(root,d["table"])
     if op=="researchView":
         return research.view(J.tasks[tid],d["run"],d["file"])
+    if op=="researchEnvironment":return research.environment()
     if op=="researchSkills":
         scope=J.tasks[tid] if d.get("reuse") else {}
-        return dict(stages=research.packs.STAGES,items=research.packs.catalog(scope))
+        return dict(stages=research.packs.STAGES,items=research.packs.catalog(scope),
+                    toolchain=research.toolkit.modes())
     with J.lock:
         if op=="new":return J.create()['id']
+        if op=="researchNew":
+            for item in J.tasks.values():
+                if (not d.get("fresh") and item["groupFlow"].get("researchMode") and not item.get("project")
+                        and not item.get("researchConfigured") and not item.get("researchConfig")
+                        and not item["messages"] and not item["events"] and item["id"] not in J.active
+                        and item["title"]=="新群聊" and not item.get("researchRuns")):
+                    return item["id"]
+            flow=next((w for w in W.load_all() if w["id"]==research.workflow.ID),None)
+            wf=J.validate(flow or W.builtin_research(),False)
+            item=J.create()
+            item.update(groupFlow=wf,allowEdits=False)
+            J.save(item)
+            return item["id"]
         if op=="saveExternalConfig":
             if J.active:raise ValueError('请在协作结束后再更换服务配置。')
             return providers.save_config(d.get("providers") or [])
@@ -163,21 +179,60 @@ def api(d):
         if op=="workflowDelete":return W.delete(d['workflowId'])
         if op=="workflowSetDefault":return W.set_default(d.get('workflowId'))
         t=J.tasks[tid]
-        if op=="researchStart":
+        if op=="researchControl":
+            if not t["groupFlow"].get("researchMode"):raise ValueError("请先进入科研项目。")
+            name=d["name"]
+            args=d.get("args") or {}
+            controller=research.control.LIVE.get(tid)
+            if name in ("CronCreate","CronDelete","CronToggle","CronList"):
+                with controller.lock if controller else J.lock:
+                    result=research.schedule.edit(t,name,args,user=True)
+                J.save(t)
+                return result
+            if not controller or controller.closed or d.get("run")!=controller.run.key:
+                raise ValueError("该轮已经结束。")
+            if name=="Answer":controller.respond(args)
+            elif name in ("TaskStop","TodoWrite","SendMessage","TaskCreate","TaskUpdate"):
+                result=controller.call(name,args,"scope")
+                if not result["ok"]:raise ValueError(result["output"])
+            else:raise ValueError("不支持该控制操作。")
+            J.save(t)
+            return True
+        if op=="researchTeam":
+            if tid in J.active:raise ValueError("请等本轮结束再调整分工。")
+            wf=J.validate(research.project_team(t["groupFlow"],d.get("members")))
+            if d.get("dsModel") not in J.E.DS_MODELS:raise ValueError("请选择 DeepSeek 版本。")
+            t.update(groupFlow=wf,dsModel=d["dsModel"],researchConfigured=True)
+            J.save(t)
+            return True
+        if op in ("researchStart","researchSave"):
+            save_only=op=="researchSave"
+            reuse=d.get("reuse") is True and t["groupFlow"].get("researchMode")
+            if save_only and not reuse:raise ValueError("请在科研项目内保存设置。")
+            if reuse and tid in J.active:raise ValueError("请等本轮结束再调整设置。")
             path=d.get("path") or ""
             root=research_root(t,path)
-            topic=str(d.get("text") or (root.name if root else "")).strip()
-            cfg=research.configure(d.get("research") or {},topic,root)
+            topic=str(d.get("text") or (root.name if root and not save_only else "")).strip()
+            cfg=research.configure(d.get("research") or {},topic,root,draft=save_only)
             if A.LOCAL_ONLY and (not cfg["local"] or cfg["query"]):
                 raise ValueError("纯本地启动下只提供离线分析。")
-            same=d.get("reuse") is True and t["groupFlow"].get("researchMode") and path==t.get("project")
-            if not same:
-                flow=next((w for w in W.load_all() if w["id"]==research.workflow.ID),None)
+            first=not t["messages"] and not t["events"] and not t.get("researchRuns")
+            if not reuse or (not first and path!=t.get("project")):
+                flow=t["groupFlow"] if reuse else next((w for w in W.load_all() if w["id"]==research.workflow.ID),None)
                 wf=J.validate(flow or W.builtin_research(),not cfg["local"])
+                source=t
                 t=J.create()
-                t.update(project=path,rootIdentity=G.identity(root) if root else None,
-                         allowEdits=False,groupFlow=wf)
-            J.group_send(t,dict(text=topic,research=cfg,images=d.get("images"),vision=d.get("vision","ocr")))
+                t.update(groupFlow=wf)
+                if reuse:
+                    t.update(dsModel=source["dsModel"],skills=list(source["skills"]),allSkills=source["allSkills"])
+            t.update(project=path,rootIdentity=G.identity(root) if root else None,allowEdits=False)
+            if save_only:
+                t.update(researchConfig=dict(cfg,pending=True),researchConfigured=True)
+                if t["title"]=="新群聊" and (topic or root):
+                    t["title"]=(topic or root.name).splitlines()[0][:30]
+                J.save(t)
+            else:
+                J.group_send(t,dict(text=topic,research=cfg,images=d.get("images"),vision=d.get("vision","ocr")))
             pending_projects.pop(tid,None)
             return t["id"]
         if op=="dispatchPreview":
@@ -285,9 +340,9 @@ if __name__=="__main__":
             prev=json.loads(cache.read_text())
             if R.psutil.Process(prev["pid"]).create_time()==prev["start"] and R.psutil.Process(prev["pid"]).is_running():
                 if A.LOCAL_ONLY and not prev.get("localOnly"):
-                    ctypes.windll.user32.MessageBoxW(0,"普通模式仍在运行。请先退出原服务，再使用纯本地启动。","Selkimi",0)
+                    ctypes.windll.user32.MessageBoxW(0,"普通模式仍在运行。请先退出原服务，再使用纯本地启动。","Seow",0)
                     sys.exit()
-                # Shortcut reuse: focus the existing Selkimi window.
+                # Shortcut reuse: focus the existing Seow window.
                 if _focus_existing_window():sys.exit()
                 launch(prev["url"]);sys.exit()
         except Exception:pass
@@ -305,9 +360,28 @@ if __name__=="__main__":
     if not A.LOCAL_ONLY:R.start_quota_monitor()
     try:R.scan()
     except (OSError,ValueError,KeyError):pass
+    bridge=None
+    if "--test" not in sys.argv:
+        try:bridge=mobile_bridge.start(J,api)
+        except Exception:bridge=None
     if "--test" not in sys.argv and not restore:launch(link)
     server.timeout=2
-    while time.time()-last<600 or J.active:
-        server.handle_request()
-        if J.active:last=time.time()
-    server.server_close()
+    try:
+        # With the loopback mobile bridge active Seow stays available while
+        # this process is running, even if the Edge window is closed.  There is
+        # still no cloud process: stopping Seow makes the bridge unreachable.
+        tick_at=0
+        scheduled=False
+        while bridge is not None or time.time()-last<600 or J.active or scheduled:
+            server.handle_request()
+            if time.time()>=tick_at:
+                tick_at=time.time()+5
+                with J.lock:
+                    scheduled=any(r.get("enabled") for item in J.tasks.values() for r in item.get("researchCrons",[]))
+                if scheduled:
+                    try:research.schedule.tick(J)
+                    except OSError:pass
+            if J.active or bridge is not None:last=time.time()
+    finally:
+        if bridge is not None:bridge.close()
+        server.server_close()

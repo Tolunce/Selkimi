@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-_TMP = tempfile.TemporaryDirectory(prefix="Selkimi-appearance-test-")
+_TMP = tempfile.TemporaryDirectory(prefix="Seow-appearance-test-")
 os.environ["LOCALAPPDATA"] = _TMP.name
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -23,7 +23,7 @@ PNG_1X1 = base64.b64decode(
 
 class AppearanceTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(prefix="Selkimi-appearance-store-")
+        self.tmp = tempfile.TemporaryDirectory(prefix="Seow-appearance-store-")
         self.old = (appearance.FILE, appearance.AVATAR_DIR)
         appearance.FILE = Path(self.tmp.name) / "appearance.json"
         appearance.AVATAR_DIR = Path(self.tmp.name) / "avatars"

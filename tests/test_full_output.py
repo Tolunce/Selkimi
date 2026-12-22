@@ -3,7 +3,7 @@ from pathlib import Path
 # Isolate resources/handoff before test_goal_recovery imports them: a prior run
 # from the application directory could otherwise write fake tasks into the
 # user's real DualDeskData/tasks directory.
-os.environ["LOCALAPPDATA"]=tempfile.mkdtemp(prefix="Selkimi-full-output-test-")
+os.environ["LOCALAPPDATA"]=tempfile.mkdtemp(prefix="Seow-full-output-test-")
 ROOT=Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:sys.path.insert(0,str(ROOT))
 import flash,handoff

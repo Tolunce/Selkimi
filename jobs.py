@@ -184,11 +184,11 @@ def manage_group(tid,op):
 def state(tid):
     with lock:
         ts=sorted(tasks.values(),key=lambda t:-t["time"])
-        t=tasks.get(tid) or ts[0]
+        t=tasks.get(tid) or next((x for x in ts if not (x.get("groupFlow") or {}).get("researchMode")),ts[0])
         current=copy.deepcopy({k:t.get(k) for k in (
             'id','title','status','mode','time','messages','events','changes','steps','project','legacyProject',
             'allowEdits','skills','allSkills','groupFlow','error','autoSkills','turn','contextStart','assignments','dsModel','longHorizon','adaptive','dispatchInfo',
-            'researchConfig','researchRuns')})
+            'researchConfig','researchRuns','researchConsole','researchCrons')})
         current["adaptiveEligible"]=adaptive_run.eligible(t["groupFlow"])
         if not current.get("dsModel"):current["dsModel"]="deepseek-flash"
         for item in interjection.delivered(t)+interjection.pending(t):
@@ -197,7 +197,7 @@ def state(tid):
         current['running']=t['id'] in active
         current['skillNames']=[R.skills[i]['name'] for i in t['skills'] if i in R.skills]
         return dict(groupVersion=2,tasks=[dict(id=x["id"],title=x["title"],time=x["time"],status=x["status"],mode=x["mode"],
-                    running=x["id"] in active,pinned=bool(x.get("pinned")),projectName=Path(x.get("project") or "").name,
+                    research=bool((x.get("groupFlow") or {}).get("researchMode")),running=x["id"] in active,pinned=bool(x.get("pinned")),projectName=Path(x.get("project") or "").name,
                     empty=not x.get("messages") and not x.get("events")) for x in ts],
                     current=current,metrics={},quotas=R.quota_snapshot(),skillCount=len(R.skills),
                     models=providers.catalog(),dsModels=E.DS_MODELS,appearance=appearance.load())
@@ -232,6 +232,8 @@ def group_send(t,d,steer=False):
         if cfg and adaptive_run.LOCAL_ONLY and (not cfg["local"] or cfg["query"]):
             raise ValueError("纯本地启动下只提供离线分析。")
         if E.flash.SENSITIVE.search(msg):raise ValueError("请先脱敏。")
+        if wf.get("researchMode") and (d.get("research") or {}).get("agentMode")=="quick" and d.get("images"):
+            raise ValueError("Quick 仅处理文本，请切换 Solo 或协作模式再发送图片。")
         if d.get("images"):
             image_intake.pending[t["id"]]=image_intake.prepare(t,d["images"],d.get("vision","ocr"),msg)
         else:image_intake.pending.pop(t["id"],None)
@@ -433,6 +435,7 @@ def submit_workflow(t,d,text):
     local=(t.get("adaptive") or {}).get("pair",{}).get("worker","").startswith("local:")
     t["messages"].append(dict(who="我",text=text,at=time.time(),write=False,workflow=wf["name"],turn=t.get("turn"),groupProject=t.get("project",""),localContext=local))
     if d.get("research"):
+        t.pop("researchConsole",None)
         t["workflowRun"]["research"]=d["research"]
         t["messages"][-1]["localOnly"]=d["research"]["local"]
         t["autoSkills"]=[]
@@ -730,7 +733,9 @@ def run_workflow(t,cancel,lab=None):
                 log["lines"].append("✓ "+node.get("title","流程结束"));outcome="已完成";break
             if node["type"]=="gate":
                 used+=1
-                if lab:last_output=lab.gate(last_output)
+                if lab:
+                    last_output=lab.gate(last_output)
+                    lab.state["round"]=round_no
                 if lh:_lh_checkpoint(t,lh,log,"gate")
                 pause=workflows.workflow_pause(last_output)
                 if pause is not None:
@@ -739,6 +744,7 @@ def run_workflow(t,cancel,lab=None):
                         _lh_sync(t,lh)
                     st=step(node.get("title","复核闸门"),who="本地");st["instruction"]="暂停："+pause;st["state"]="已完成";t["steps"].append(st)
                     log["lines"].append("⏸ "+node.get("title","闸门")+"：暂停 — "+pause)
+                    if lab:lab.state["pause"]=pause
                     pause_reason=pause;outcome="目标等待";save(t);break
                 verdict=workflows.workflow_passed(last_output)
                 passed=verdict is True and not team.ws.blocked
@@ -756,18 +762,29 @@ def run_workflow(t,cancel,lab=None):
                     nxt=workflows.choose_next(wf,node_id,True)
                 else:
                     fails+=1;feedback=last_output
-                    log["lines"].append("↺ "+node.get("title","闸门")+"：需修改（"+str(fails)+"/"+str(wf["max_rounds"])+"）")
+                    log["lines"].append("↺ "+node.get("title","闸门")+"：需修改（"+str(fails)+("" if lab else "/"+str(wf["max_rounds"]))+"）")
                     if lh:
                         lh.note_gate("fail",last_output,round_no)
                         _lh_sync(t,lh)
                     if team.ws.changes and team.ws.approved!=team.ws.version and verdict is True:
                         t["error"]="未取得另一位模型对完整改动的复核，暂存内容未写入。"
-                    if verdict is None or team.ws.blocked or (verdict is True and team.ws.changes and team.ws.approved!=team.ws.version):
+                    if (verdict is None and not lab) or team.ws.blocked or (verdict is True and team.ws.changes and team.ws.approved!=team.ws.version):
                         log["lines"].append("未取得独立验收结论，停止重复调用。")
                         outcome="需修改";break
-                    if fails>=wf["max_rounds"]:
+                    if lab:
+                        reason=lab.stalled(verdict)
+                        if reason:
+                            lab.state["pause"]=reason
+                            log["lines"].append(reason)
+                            outcome="目标等待";break
+                        # Grant another pass only after reaching a research review gate.
+                        wf["max_steps"]=max(wf["max_steps"],used+len(wf["nodes"])+1)
+                        if verdict is None:
+                            feedback="请重新复核，末行明确给出 [PASS]、[REVISE] 或 [PAUSE] 及原因。"
+                            last_output=feedback
+                    elif fails>=wf["max_rounds"]:
                         log["lines"].append("达到最大复核轮次，流程以“需修改”结束");outcome="需修改";break
-                    nxt=workflows.choose_next(wf,node_id,False)
+                    nxt="review" if lab and verdict is None and workflows.node_by_id(wf,"review") else workflows.choose_next(wf,node_id,False)
                 if lh and passed:
                     lh.note_gate("pass",last_output,round_no)
                     _lh_sync(t,lh)
@@ -1419,7 +1436,7 @@ def start_gpt_recovery_monitor():
             try:gpt_recovery_tick()
             except Exception:pass
             time.sleep(4)
-    threading.Thread(target=loop,daemon=True,name="Selkimi-gpt-recovery").start()
+    threading.Thread(target=loop,daemon=True,name="Seow-gpt-recovery").start()
 
 def _recovery_brief(t):
     msgs=t.get("messages") or []
@@ -1594,5 +1611,5 @@ def worker():
             finally:
                 try:q.task_done()
                 except Exception:pass
-worker_thread=threading.Thread(target=worker,daemon=True,name="Selkimi-worker")
+worker_thread=threading.Thread(target=worker,daemon=True,name="Seow-worker")
 worker_thread.start()

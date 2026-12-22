@@ -3,12 +3,12 @@ from . import packs
 
 ID = "builtin-research"
 SKILLS = {
-    "scope": ("hypothesis-generation","research-ideation","novelty-check"),
-    "literature": ("literature-review", "citation-management","nature-reader"),
-    "design": ("experimental-design","experiment-plan","statistical-power"),
-    "analysis": ("statistical-analysis","scientific-visualization","scipilot-figure-skill"),
-    "paper": ("scientific-writing","result-to-claim","research-paper-writing"),
-    "review": ("peer-review","citation-audit","paper-claim-audit"),
+    "scope": ("seow-research-brief","seow-evidence-gap-map","hypothesis-generation","research-ideation","novelty-check"),
+    "literature": ("seow-evidence-matrix","seow-close-reading","literature-review","citation-management","nature-reader"),
+    "design": ("seow-experiment-design","seow-low-resource-ml","experimental-design","experiment-plan","statistical-power"),
+    "analysis": ("seow-data-audit","seow-stat-report","seow-publication-figure","statistical-analysis","scientific-visualization","scipilot-figure-skill"),
+    "paper": ("seow-manuscript","scientific-writing","result-to-claim","research-paper-writing"),
+    "review": ("seow-argument-audit","seow-citation-audit","peer-review","citation-audit","paper-claim-audit"),
 }
 
 

@@ -1,4 +1,4 @@
-# Selkimi 1.4 · 群工作流
+# Seow 1.4 · 群工作流
 
 ![长程工作流示例](docs/long-horizon-workflow.png)
 

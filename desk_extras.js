@@ -3,11 +3,11 @@
 function recentGroups(items){
  const order=[...items].sort((a,b)=>Number(b.pinned)-Number(a.pinned))
  return order.map(x=>{
-  const name=esc(groupName(x)), extra=x.projectName||(!x.empty?'':(drafts.get(x.id)?.trim()||pictures.get(x.id)?.length?'草稿':'尚无消息'))
+  const name=esc(x.research&&x.title==='新群聊'?'未命名课题':groupName(x)), extra=x.projectName||(!x.empty?'':(drafts.get(x.id)?.trim()||pictures.get(x.id)?.length?'草稿':'尚无消息'))
   const sub=extra?'<small>'+esc(extra)+'</small>':''
   const desc=name+' · '+esc(x.status)+' · '+new Date(x.time*1000).toLocaleString('zh-CN')
   return '<div class="groupRow'+(x.id===id?' current':'')+'"><button class="room'+(x.id===id?' active':'')+'" data-id="'+esc(x.id)+'" title="'+desc+'"'+(x.id===id?' aria-current="page"':'')+'>'+
-   icon(x.pinned?'pin':'chat')+'<span>'+name+sub+'</span>'+(x.running?'<i class="signal" title="协作中"></i>':'')+
+   icon(x.pinned?'pin':x.research?'lab':'chat')+'<span>'+name+sub+'</span>'+(x.running?'<i class="signal" title="协作中"></i>':'')+
    '</button><button class="groupMore" aria-label="管理 '+name+'" title="群聊操作" aria-haspopup="dialog" data-group="'+esc(x.id)+'">'+icon('more')+'</button></div>'
  }).join('')
 }

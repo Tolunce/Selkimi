@@ -1,4 +1,4 @@
-"""Mid-run user steering ("插话") for Selkimi.
+"""Mid-run user steering ("插话") for Seow.
 
 The UI can append a short user instruction while a task is running.  Items wait
 in ``task["steerQueue"]`` until a model call reaches its next safe boundary

@@ -1,0 +1,4 @@
+- insert:
+    - id: dsh-seow-mobile-plugin
+      name: 'dsh-seow-mobile-plugin'
+      config: {}

@@ -9,7 +9,7 @@ import adaptive_policy as policy
 
 CONFIG=Path(__file__).with_name("adaptive_dispatch.json")
 LOCAL=re.compile(r"local:([0-9]{1,5}):([^\s]{1,150})$")
-MODEL=re.compile(r"(?:GPT|DS|(?:openai|gemini|claude|qwen):[^\s]{1,160})$")
+MODEL=re.compile(r"(?:GPT|DS|(?:openai|gemini|qwen):[^\s]{1,160})$")
 
 
 def config(path=None):

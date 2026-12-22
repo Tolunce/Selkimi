@@ -1,4 +1,4 @@
-"""Offline routing signals plus Chinese intent rules for Selkimi."""
+"""Offline routing signals plus Chinese intent rules for Seow."""
 import json
 import re
 import shutil

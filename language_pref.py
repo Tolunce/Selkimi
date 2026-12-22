@@ -1,4 +1,4 @@
-"""Persistent UI / model reply language preferences for Selkimi."""
+"""Persistent UI / model reply language preferences for Seow."""
 import json
 import os
 import time

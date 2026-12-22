@@ -1,0 +1,40 @@
+{
+  "name": "dsh-seow-mobile-plugin",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Connect the paired AI-HUB mobile app to every conversation in the local Seow workspace.",
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "engines": {
+    "dsh": ">=0.3.0-rc.4"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "dshMobileExtensions": "extensions",
+  "dshMobileDataServices": [
+    {
+      "service": "seow-mobile",
+      "allow": [
+        "/api/seow-mobile/"
+      ]
+    }
+  ],
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "extensions/**"
+  ],
+  "license": "MIT"
+}

@@ -1,0 +1,19 @@
+{
+  "author": "Seow Research Workstation",
+  "license": "MIT",
+  "note": "为 Seow 科研工具链原创的中文方法说明，随本项目按 MIT 许可分发。每份技能的 YAML 元数据标明适用阶段和建议工具。工具实际可调用范围由运行时按模式与阶段再次校验，技能文本本身不授予权限。",
+  "skills": [
+    {"name": "seow-research-brief", "stage": "scope", "title": "研究立项：从兴趣到可证伪问题"},
+    {"name": "seow-evidence-gap-map", "stage": "scope", "title": "研究缺口与创新定位"},
+    {"name": "seow-evidence-matrix", "stage": "literature", "title": "文献检索与证据矩阵"},
+    {"name": "seow-close-reading", "stage": "literature", "title": "论文精读与论证拆解"},
+    {"name": "seow-experiment-design", "stage": "design", "title": "可复现实验设计"},
+    {"name": "seow-low-resource-ml", "stage": "design", "title": "低算力机器学习：基线、验证与可迁移性"},
+    {"name": "seow-data-audit", "stage": "analysis", "title": "数据质量与泄漏审计"},
+    {"name": "seow-stat-report", "stage": "analysis", "title": "统计分析与结果报告"},
+    {"name": "seow-publication-figure", "stage": "analysis", "title": "出版级科研绘图：先论证，后成图"},
+    {"name": "seow-manuscript", "stage": "paper", "title": "科研论文初稿：让每个主张都落在证据上"},
+    {"name": "seow-argument-audit", "stage": "review", "title": "论文论证审计"},
+    {"name": "seow-citation-audit", "stage": "review", "title": "引用、内部一致性与可复现核验"}
+  ]
+}

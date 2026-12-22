@@ -1,11 +1,11 @@
-"""Selkimi tiered sub-agent workflows.
+"""Seow tiered sub-agent workflows.
 
 Two levels, one schema:
   * simple: one natural-language sentence is compiled by GPT into a workflow;
   * advanced: the user edits the same node/edge definition in the UI.
 
 Runner-facing helpers in this module are pure. jobs.py executes the graph with
-the same local GPT/DS engines as the rest of Selkimi; no workflow is ever
+the same local GPT/DS engines as the rest of Seow; no workflow is ever
 uploaded to the Langflow service.
 """
 from __future__ import annotations
@@ -200,7 +200,7 @@ def _builtin_items() -> list[dict]:
 
 
 def _resolved_default(items: list[dict], wanted=None) -> str:
-    ids = [item.get("id") for item in items if isinstance(item, dict)]
+    ids = [item.get("id") for item in items if isinstance(item, dict) and not item.get("researchMode") and item.get("id") != "builtin-research"]
     if wanted in ids:
         return wanted
     if "builtin-review-loop" in ids:
@@ -279,6 +279,8 @@ def set_default(wf_id: str) -> dict:
     doc = _load_document()
     if not any(isinstance(item, dict) and item.get("id") == wf_id for item in doc["workflows"]):
         raise ValueError("工作流不存在，请刷新列表")
+    if any(w.get("id")==wf_id and (w.get("researchMode") or wf_id=="builtin-research") for w in doc["workflows"]):
+        raise ValueError("请从独立科研工作站进入科研项目。")
     doc["defaultWorkflowId"] = wf_id
     _write_store(doc)
     return {"defaultWorkflowId": wf_id}
@@ -347,8 +349,8 @@ def normalize(spec: dict) -> dict:
         if kind == "agent":
             role = str(raw.get("role") or "DS").strip()
             if role.upper() in ROLES:role=role.upper()
-            elif not re.fullmatch(r"(?:gemini|claude|qwen|openai):[^\s]{1,160}",role):
-                raise ValueError(f"节点「{node['title']}」的 role 必须是 GPT 或 DS，或已配置的 API 模型")
+            elif not re.fullmatch(r"(?:gemini|qwen|openai):[^\s]{1,160}",role):
+                raise ValueError(f"节点「{node['title']}」的 role 必须是 GPT 或 DS，或 Gemini/Qwen/OpenAI 兼容 API 模型；不提供 Claude / Anthropic 模型接口。")
             prompt = raw.get("prompt")
             if not isinstance(prompt, str) or not prompt.strip():
                 raise ValueError(f"节点「{node['title']}」缺少 prompt")
@@ -530,7 +532,7 @@ def eligible_nodes(wf: dict) -> list[dict]:
     return [{"id": n["id"], "title": n.get("title", n["id"]), "type": n.get("type", "agent")} for n in wf.get("nodes", [])]
 
 
-COMPILE_PROMPT = """你是 Selkimi 的工作流配置器。把用户的一句话需求变成可运行的多子智能体工作流，只返回一个合法 JSON 对象，不要解释、不要代码围栏。
+COMPILE_PROMPT = """你是 Seow 的工作流配置器。把用户的一句话需求变成可运行的多子智能体工作流，只返回一个合法 JSON 对象，不要解释、不要代码围栏。
 节点类型只有三种：
 - agent：一个子智能体，必须包含 id、type="agent"、title、role（"GPT" 或 "DS"）、effort、prompt（给它的完整指令）。effort 默认写 "auto"，让该子模型按自己的角色和任务复杂度自行判断思考深度；只有用户明确要求某个节点用特定思考深度时，才写 low/high/max 等值；
 - gate：只做本地验收判定，必须包含 id、type="gate"、title。它读取紧邻上游 agent 的最后一行：[PASS] 或 [REVISE]；

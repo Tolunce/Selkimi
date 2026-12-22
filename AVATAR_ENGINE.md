@@ -1,11 +1,11 @@
 # 开源头像引擎
 
-Selkimi 的可选头像由 [DiceBear](https://www.dicebear.com/) 在本机生成，运行时不需要联网，也不会把关键词或图片发到外部。默认主题仍使用原来的字母头像；只有用户在「外观 → 成员形象」里选择 DiceBear 风格或上传图片时才使用本引擎。
+Seow 的可选头像由 [DiceBear](https://www.dicebear.com/) 在本机生成，运行时不需要联网，也不会把关键词或图片发到外部。默认主题仍使用原来的字母头像；只有用户在「外观 → 成员形象」里选择 DiceBear 风格或上传图片时才使用本引擎。
 
 ## 本机打包
 
 - `avatar-engine.entry.js` 是可读的入口源码，导出 `render(style, {seed, background})`。
-- `avatar-engine.js` 是用 esbuild 打包到浏览器全局 `SelkimiAvatarEngine` 的本地产物（约 0.5 MB），由 `index.html` 在 `app.js` 之前加载。
+- `avatar-engine.js` 是用 esbuild 打包到浏览器全局 `SeowAvatarEngine` 的本地产物（约 0.5 MB），由 `index.html` 在 `app.js` 之前加载。
 - 使用 `@dicebear/core 9.4.3` 及以下固定版本的风格包，均为本机生成 SVG：
 
 | 风格 ID | 界面名称 | 包 | 代码许可 | 设计许可 / 署名 |
@@ -17,7 +17,7 @@ Selkimi 的可选头像由 [DiceBear](https://www.dicebear.com/) 在本机生成
 | `thumbs` | 拇指 | `@dicebear/thumbs 9.4.3` | MIT | CC0 1.0，DiceBear |
 | `shapes` | 几何 | `@dicebear/shapes 9.4.3` | MIT | CC0 1.0，DiceBear |
 
-完整许可文本随项目保存在 `licenses/dicebear/`。`avatar-engine.js` 是上述包的本地打包产物；重新构建时安装 `avatar-engine.entry.js` 中 imports 对应的包，并用 esbuild 以 `--bundle --format=iife --global-name=SelkimiAvatarEngine` 输出到 `avatar-engine.js`。
+完整许可文本随项目保存在 `licenses/dicebear/`。`avatar-engine.js` 是上述包的本地打包产物；重新构建时安装 `avatar-engine.entry.js` 中 imports 对应的包，并用 esbuild 以 `--bundle --format=iife --global-name=SeowAvatarEngine` 输出到 `avatar-engine.js`。
 
 ## 本机数据
 
@@ -29,6 +29,6 @@ Selkimi 的可选头像由 [DiceBear](https://www.dicebear.com/) 在本机生成
 
 左侧栏左下角的「外观」打开「形象与界面」：
 
-- 界面主题：**全新 Selkimi · 默认** 或 **龙妈与肥鱼 · 暖白松绿**。
-- 成员形象：GPT、DeepSeek、Gemini、Claude、Qwen、OpenAI 兼容六个角色可分别跟随主题、选择上述六种 DiceBear 风格/关键词/底色，或上传自己的图片。
+- 界面主题：**全新 Seow · 默认** 或 **龙妈与肥鱼 · 暖白松绿**。
+- 成员形象：GPT、DeepSeek、Gemini、Qwen、OpenAI 兼容五个角色可分别跟随主题、选择上述六种 DiceBear 风格/关键词/底色，或上传自己的图片。Seow 0.9 不提供 Claude / Anthropic 头像或模型接口。
 - 修改只在点击「保存并应用」后写入本机配置；取消/关闭不保存。

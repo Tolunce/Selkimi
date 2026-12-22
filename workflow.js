@@ -156,7 +156,7 @@ async function wfSaveCurrent(){
  wfBusy=true;wfNotice='正在保存…';paintWorkflow()
  try{
   let saved=await api('workflowSave',{flow:wfDraft})
-  wfDraft=wfClone(saved);wfList=await api('workflows');wfSel=(wfDraft.nodes||[]).some(n=>n.id===wfSel)?wfSel:wfDraft.start
+  wfDraft=wfClone(saved);wfList=(await api('workflows')).filter(w=>!w.researchMode&&w.id!=='builtin-research');wfSel=(wfDraft.nodes||[]).some(n=>n.id===wfSel)?wfSel:wfDraft.start
   wfBusy=false;wfNotice='已保存：'+wfDraft.name;paintWorkflow();return true
  }catch(e){wfBusy=false;wfNotice='保存失败：'+(e.message||e);paintWorkflow();return false}
 }
@@ -183,12 +183,12 @@ async function wfAction(a,v,el){
  }
  if(a==='wfDefault'){
   if(!(await wfSaveCurrent()))return
-  try{await api('workflowSetDefault',{workflowId:wfDraft.id});wfList=await api('workflows');wfNotice='已设为默认：之后新建的群聊将使用「'+wfDraft.name+'」';paintWorkflow()}catch(e){wfNotice='设置默认失败：'+(e.message||e);paintWorkflow()}
+  try{await api('workflowSetDefault',{workflowId:wfDraft.id});wfList=(await api('workflows')).filter(w=>!w.researchMode&&w.id!=='builtin-research');wfNotice='已设为默认：之后新建的群聊将使用「'+wfDraft.name+'」';paintWorkflow()}catch(e){wfNotice='设置默认失败：'+(e.message||e);paintWorkflow()}
   return
  }
  if(a==='wfDelete'){
   if(!wfDraft.id||!await confirmAction('删除工作流',wfDraft.name+'\n'+(uiLang==='en'?'Existing chats will be kept.':'已有的对话记录会保留。'),'删除',true))return
-  try{await api('workflowDelete',{workflowId:wfDraft.id});wfList=await api('workflows');wfDraft=wfList.length?wfClone(wfList[0]):wfFresh();wfSel=wfDraft.start||null;wfTab=compact.matches?'steps':'advanced';wfNatural=wfDraft.description||'';wfNotice='已删除';paintWorkflow()}catch(e){wfNotice='删除失败：'+(e.message||e);paintWorkflow()}
+  try{await api('workflowDelete',{workflowId:wfDraft.id});wfList=(await api('workflows')).filter(w=>!w.researchMode&&w.id!=='builtin-research');wfDraft=wfList.length?wfClone(wfList[0]):wfFresh();wfSel=wfDraft.start||null;wfTab=compact.matches?'steps':'advanced';wfNatural=wfDraft.description||'';wfNotice='已删除';paintWorkflow()}catch(e){wfNotice='删除失败：'+(e.message||e);paintWorkflow()}
   return
  }
  if(a==='wfAddAgent'){const id=wfNextId('n');wfDraft.nodes.push({id,type:'agent',teamRole:'implementer',owns:'',title:'成员 '+id,role:'DS',effort:'auto',prompt:'你是成员。根据上游输入和用户任务完成分配给你的工作；不确定时说明缺口，不编造事实。',x:20+((wfDraft.nodes.length%3)*230),y:Math.min(282,40+(Math.floor(wfDraft.nodes.length/3)*140))});wfSel=id;wfNotice='';paintWorkflow();return}
@@ -227,9 +227,10 @@ document.addEventListener('change',e=>{
   if(node){node.title=node.title.replace(/^(①|②|③) (GPT|DS) /,'$1 ');node.role=el.value;const allowed=node.role==='GPT'?WF_GPT_EFFORTS:WF_DS_EFFORTS;if(!allowed.includes(node.effort))node.effort='auto';paintWorkflow()}
  }
 })
-async function openWorkflows(){
+async function openWorkflows(stage){
+ if(t.groupFlow?.researchMode)return openLabTeam(typeof stage==='string'?stage:'')
  wfNotice='';wfBusy=false
- try{wfList=await api('workflows')}catch(e){return note(e.message||String(e))}
+ try{wfList=(await api('workflows')).filter(w=>!w.researchMode&&w.id!=='builtin-research')}catch(e){return note(e.message||String(e))}
  wfDraft=wfClone(t.groupFlow);wfDS=t.dsModel||'deepseek-flash'
  wfTab=compact.matches?'steps':'advanced';wfSel=wfDraft.start||(wfDraft.nodes[0]||{}).id||null;wfNatural=wfDraft.tier==='simple'?(wfDraft.description||''):''
  modal('工作流','');dialog.classList.add('wfDialog');paintWorkflow()

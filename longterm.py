@@ -1,4 +1,4 @@
-"""Persistent, bounded context for long-horizon multi-agent work in Selkimi.
+"""Persistent, bounded context for long-horizon multi-agent work in Seow.
 
 The module turns four context-engineering practices into local runtime
 mechanisms (no cloud service and no extra model call):
@@ -763,7 +763,7 @@ def memory_write(task: dict, text: str, kind: str = "fact", key: str = "",
             "id": new_id, "ts": now, "validFrom": now, "validUntil": None, "supersededBy": None,
             "kind": kind, "key": key, "scope": scope_key, "text": clean,
             "taskId": str((task or {}).get("id") or ""), "project": str((task or {}).get("project") or ""),
-            "evidence": str(evidence or "")[:180], "source": "selkimi-long-horizon",
+            "evidence": str(evidence or "")[:180], "source": "seow-long-horizon",
         }
         rows.append(entry)
         _write_memories(rows[-4000:])

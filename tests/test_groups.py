@@ -128,6 +128,23 @@ class GroupTests(unittest.TestCase):
             self.assertTrue(team.ws.blocked)
             self.assertEqual(result[0],'继续整理已知部分')
 
+    def test_hybrid_tool_wire_format_executes_without_false_warning(self):
+        wf=W.builtin_review_loop()
+        team=D.Team(self.t,wf,'目标',self.ev,'')
+        seen=[]
+        hybrid=('<<TOOL_CALL>>'+json.dumps({"name":"fs_list","arguments":{}})
+                +'</｜｜DSML｜｜ parameter>\n</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>')
+        def invoke(p,sink):
+            seen.append(p)
+            if len(seen)==1:return hybrid,{}
+            return '已根据真实目录核对。',{}
+        result=team.run(wf['nodes'][1],'目标',invoke,None,lambda:None)
+        self.assertEqual(result[0],'已根据真实目录核对。')
+        self.assertEqual(len(seen),2)
+        self.assertIn('--- 工具结果 ---',seen[1])
+        self.assertFalse(team.ws.blocked)
+        self.assertFalse(any(e.get('status')=='warn' and e.get('title','').endswith('工具请求') for e in self.t.get('events',[])))
+
     def test_tool_blocked_when_steer_arrives_before_edit(self):
         wf=W.builtin_review_loop()
         team=D.Team(self.t,wf,'目标',self.ev,'')

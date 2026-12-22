@@ -1,4 +1,4 @@
-"""Reasoning-depth settings and automatic selection for Selkimi.
+"""Reasoning-depth settings and automatic selection for Seow.
 
 Two independent settings:
   * ``gptEffort``  (龙妈 / GPT): auto | low | medium | high | xhigh | max | ultra | persistent

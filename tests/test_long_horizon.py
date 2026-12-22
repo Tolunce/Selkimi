@@ -9,7 +9,7 @@ import unittest
 import uuid
 from pathlib import Path
 
-_TMP = tempfile.TemporaryDirectory(prefix="Selkimi-long-horizon-test-")
+_TMP = tempfile.TemporaryDirectory(prefix="Seow-long-horizon-test-")
 os.environ["LOCALAPPDATA"] = _TMP.name  # keep tests away from live DualDeskData
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -57,7 +57,7 @@ class ReceiptAndCompressionTests(unittest.TestCase):
         self.assertEqual(longterm.parse_receipt(alternate)["status"], "部分完成")
 
     def test_incremental_anchor_compression_and_gate_promotion(self):
-        task = new_task(tempfile.mkdtemp(prefix="Selkimi-lh-proj-"))
+        task = new_task(tempfile.mkdtemp(prefix="Seow-lh-proj-"))
         wf = workflows.builtin_long_horizon()
         run = longterm.create_run(task, "长程测试任务：完成一个可验证的交付", wf)
         run.write_brief("# 任务契约\n## 成功谓词\n存在已运行测试的产物。")
@@ -128,7 +128,7 @@ class ReceiptAndCompressionTests(unittest.TestCase):
         self.assertTrue(any(h["kind"] == "status" and "已解决" in h["text"] for h in hits))
 
     def test_context_budget_and_filesystem_offload(self):
-        task = new_task(tempfile.mkdtemp(prefix="Selkimi-lh-budget-"))
+        task = new_task(tempfile.mkdtemp(prefix="Seow-lh-budget-"))
         wf = workflows.builtin_long_horizon()
         run = longterm.create_run(task, "需要长程执行的任务。BRIEF-TASK-DETAIL", wf)
         run.write_brief("# 契约\n成功谓词：ACTUAL-DELIVERABLE。")
@@ -152,10 +152,10 @@ class ReceiptAndCompressionTests(unittest.TestCase):
 
 class MemoryAndToolTests(unittest.TestCase):
     def test_memory_supersede_scope_and_temporal_validity(self):
-        project = tempfile.mkdtemp(prefix="Selkimi-lh-mem-")
+        project = tempfile.mkdtemp(prefix="Seow-lh-mem-")
         first = new_task(project)
         second = new_task(project)
-        other_project = new_task(tempfile.mkdtemp(prefix="Selkimi-lh-other-"))
+        other_project = new_task(tempfile.mkdtemp(prefix="Seow-lh-other-"))
         old = longterm.memory_write(first, "金额统一按人民币记录", kind="decision", key="currency", scope="project")
         new = longterm.memory_write(second, "金额统一按美元记录", kind="decision", key="currency", scope="project")
         rows = longterm._load_memories()
@@ -171,7 +171,7 @@ class MemoryAndToolTests(unittest.TestCase):
         self.assertTrue(any("临时偏好" in h["text"] for h in longterm.memory_search(first, "临时偏好", 10)))
 
     def test_toolbox_long_memory_and_context_tools(self):
-        project = tempfile.mkdtemp(prefix="Selkimi-lh-tools-")
+        project = tempfile.mkdtemp(prefix="Seow-lh-tools-")
         task = new_task(project)
         old_audit = toolbox.AUDIT
         toolbox.AUDIT = Path(project) / "audit.jsonl"
@@ -216,7 +216,7 @@ class WorkflowRuntimeTests(unittest.TestCase):
 
     def test_long_horizon_workflow_reviews_compresses_and_completes(self):
         longterm.COMPRESS_THRESHOLD = 500
-        project = tempfile.mkdtemp(prefix="Selkimi-lh-flow-")
+        project = tempfile.mkdtemp(prefix="Seow-lh-flow-")
         task = self._task(workflows.builtin_long_horizon(), project, "完成一个有证据的长程测试任务")
         state = {"gpt": 0, "ds": 0, "audits": 0, "work_prompts": [], "brief_prompts": []}
 
@@ -279,7 +279,7 @@ class WorkflowRuntimeTests(unittest.TestCase):
         self.assertEqual(task["messages"][-1]["persona"], "⑤ 收尾 · 交付与证据")
 
     def test_pause_final_line_stops_without_final_and_records_blocker(self):
-        project = tempfile.mkdtemp(prefix="Selkimi-lh-pause-")
+        project = tempfile.mkdtemp(prefix="Seow-lh-pause-")
         task = self._task(workflows.builtin_long_horizon(), project, "需要用户材料的长程任务")
         state = {"gpt": 0, "ds": 0}
 
@@ -314,7 +314,7 @@ class WorkflowRuntimeTests(unittest.TestCase):
                             for h in longterm.memory_search(task, "访问口令 暂停", 10)))
 
     def test_max_rounds_records_rejected_gate_and_needs_revision(self):
-        project = tempfile.mkdtemp(prefix="Selkimi-lh-max-")
+        project = tempfile.mkdtemp(prefix="Seow-lh-max-")
         wf = workflows.builtin_long_horizon()
         wf["max_rounds"] = 2
         task = self._task(wf, project, "始终无法通过验收的任务")
@@ -347,7 +347,7 @@ class WorkflowRuntimeTests(unittest.TestCase):
         self.assertTrue(any("尚未通过验收" in h["text"] for h in longterm.memory_search(task, "验收 任务 通过", 10)))
 
     def test_gpt_nodes_use_existing_ds_takeover_when_quota_is_exhausted(self):
-        project = tempfile.mkdtemp(prefix="Selkimi-lh-takeover-")
+        project = tempfile.mkdtemp(prefix="Seow-lh-takeover-")
         task = self._task(workflows.builtin_long_horizon(), project, "GPT 额度不可用时仍能完成的长程任务")
         old_metrics = dict(jobs.R.metrics)
         jobs.R.metrics["limits"] = [{"usedPercent": 100, "resetsAt": time.time() + 300}]
@@ -400,7 +400,7 @@ class DefinitionsAndBundleTests(unittest.TestCase):
         self.assertEqual(workflows.normalize({"longHorizon": False, "briefNode": "a",
                                              "nodes": [{"id": "a", "type": "agent", "role": "DS", "prompt": "x"}]})["briefNode"], "")
         old_db = workflows.DB
-        tmp = tempfile.TemporaryDirectory(prefix="Selkimi-lh-store-")
+        tmp = tempfile.TemporaryDirectory(prefix="Seow-lh-store-")
         try:
             workflows.DB = Path(tmp.name) / "workflows.json"
             legacy = [workflows.builtin_review_loop(), workflows.builtin_pair()]

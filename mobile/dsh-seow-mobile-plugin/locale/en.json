@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Seow mobile workspace",
+    "description": "Connects the paired AI-HUB mobile app to the entire Seow workspace on your computer: research, regular collaboration groups, Agent Teams, long-horizon runs, local processing and other workflows. Open Seow from the right rail or the extensions page to view all tasks, steps, tool activity and recent output; send a message or steer a running task, stop it, or start a new task with any installed workflow. The phone receives only a narrow snapshot and controlled commands, not general API, terminal, or filesystem access. When Seow is not running, the page reports offline; commands are not queued or remotely launched."
+  }
+}

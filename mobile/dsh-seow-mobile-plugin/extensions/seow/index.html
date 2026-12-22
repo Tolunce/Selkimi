@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Seow 手机端</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div class="app">
+    <main id="scroll" class="scroll">
+      <header class="masthead">
+        <div class="brand-row">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="30" height="30" viewBox="0 0 36 36" fill="none">
+              <path d="M16.3 5v9.2L8.1 28.1c-.5.9.2 1.9 1.2 1.9h17.4c1 0 1.7-1 1.2-1.9l-8.2-13.9V5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M13 5h10M10.8 24.2c2-1.9 3.9-1.9 5.9.1 1.9 1.8 3.8 1.8 5.9-.2 1.5-1.4 2.8-1.6 4-.9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+              <circle cx="15.1" cy="29.1" r="1.2" fill="currentColor"/><circle cx="21" cy="29.1" r="1.2" fill="currentColor" opacity=".55"/>
+            </svg>
+          </div>
+          <div class="brand-copy">
+            <div class="overline">SEOW <span>·</span> MOBILE WORKSPACE</div>
+            <h1>整座 Seow，都在手边。</h1>
+          </div>
+          <button id="refreshBtn" class="icon-btn" type="button" aria-label="刷新进度" title="刷新进度">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M6.1 8.4A7.2 7.2 0 0 1 19 9l1 3M5 12l-1 3a7.2 7.2 0 0 0 12.9.6"/></svg>
+          </button>
+        </div>
+        <div class="connection-line">
+          <span id="connection" class="connection is-waiting"><i></i><span id="connectionText">正在寻找电脑上的 Seow…</span></span>
+          <span id="deviceName" class="device-name"></span>
+        </div>
+      </header>
+
+      <section id="offline" class="offline" hidden aria-live="polite">
+        <div class="offline-orbit" aria-hidden="true">
+          <span class="orbit-ring"></span>
+          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="m8.5 8.5 7 4M15.5 8.5l-7 4" opacity=".6"/></svg>
+        </div>
+        <p class="eyebrow">COMPUTER OFFLINE</p>
+        <h2 id="offlineTitle">电脑不在线，稍后再试。</h2>
+        <p id="offlineText">请确认电脑已开机、联网，并且 Seow 正在运行。手机不会在电脑离线时接收或排队任何指令。</p>
+        <button id="retryBtn" class="outline-btn" type="button">重新连接电脑</button>
+        <p id="offlineDetail" class="offline-detail"></p>
+      </section>
+
+      <section id="loading" class="loading" aria-live="polite">
+        <div class="skeleton-line w40"></div>
+        <div class="skeleton-card"></div>
+        <div class="skeleton-line w65"></div>
+        <div class="skeleton-card short"></div>
+        <p class="loading-text">正在从电脑取回 Seow 的工作进度…</p>
+      </section>
+
+      <div id="dashboard" hidden>
+        <section class="task-section" aria-labelledby="tasksTitle">
+          <div class="section-heading">
+            <h2 id="tasksTitle">最近任务</h2>
+            <div class="section-tools">
+              <span id="taskCount" class="section-note"></span>
+              <button id="newTaskBtn" class="new-task-btn" type="button">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>新任务
+              </button>
+            </div>
+          </div>
+          <div id="taskStrip" class="task-strip" role="tablist" aria-label="选择电脑上的任务"></div>
+        </section>
+        <div id="detail"></div>
+        <p class="footnote">这里适用于整个 Seow：科研工作站、普通协作群、Agent Teams、长程任务、本地处理及其他工作流。手机只读取最近状态与片段；完整文件、编辑器和设置请回到电脑查看。</p>
+      </div>
+    </main>
+
+    <section id="composer" class="composer" hidden aria-label="发送指令">
+      <div class="composer-top">
+        <label for="messageBox" id="composerLabel">给当前任务发指令</label>
+        <span id="modeHint" class="mode-hint"></span>
+      </div>
+      <div class="input-shell">
+        <textarea id="messageBox" rows="2" maxlength="8000" placeholder="写一句指令，例如：继续，先给结论…" enterkeyhint="enter" autocomplete="off"></textarea>
+        <button id="sendBtn" class="send-btn" type="button" aria-label="发送指令">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12 20 4l-5.2 16-3.4-6.7L4 12Z"/><path d="m11.4 13.3 3.9-3.9"/></svg>
+          <span id="sendLabel">发送</span>
+        </button>
+      </div>
+      <div class="composer-tools">
+        <div id="quickPills" class="quick-pills" aria-label="快捷填入">
+          <button type="button" data-fill="继续，先汇报当前进度。">继续</button>
+          <button type="button" data-fill="先给结论，再说明依据和风险。">先给结论</button>
+          <button type="button" data-fill="汇报目前进度，并列出下一步。">汇报进度</button>
+        </div>
+        <span id="charCount" class="char-count">0 / 8000</span>
+      </div>
+      <div class="composer-bottom">
+        <button id="stopBtn" class="stop-btn" type="button" hidden>
+          <span class="stop-square"></span><span id="stopLabel">停止任务</span>
+        </button>
+        <span class="enter-hint">Enter 换行 · 由右侧按钮发送</span>
+      </div>
+      <div id="receipt" class="receipt" role="status" aria-live="polite" hidden></div>
+      <p class="composer-note">仅电脑上的 Seow 执行。电脑离线时这里不接收、不排队、不解锁输入。</p>
+    </section>
+  </div>
+  <div id="newTaskSheet" class="sheet-backdrop" hidden>
+    <section class="new-sheet" role="dialog" aria-modal="true" aria-labelledby="newTaskTitle">
+      <div class="sheet-grip" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <div><p class="eyebrow">NEW SEOW TASK</p><h2 id="newTaskTitle">在电脑上开始一个新任务</h2></div>
+        <button id="newTaskClose" class="sheet-close" type="button" aria-label="关闭新任务面板">×</button>
+      </div>
+      <p class="sheet-note">这会像在电脑上点「新建群聊」一样，创建会话并立即发送首条消息，可能消耗模型额度。</p>
+      <label class="field-label" for="newTaskWorkflow">工作流</label>
+      <select id="newTaskWorkflow" class="sheet-select"></select>
+      <p id="newTaskFlowDesc" class="flow-desc"></p>
+      <label class="field-label" for="newTaskText">任务内容</label>
+      <textarea id="newTaskText" class="sheet-text" rows="4" maxlength="8000" placeholder="说明目标、限制和交付要求，例如：整理桌面并给出文件分类依据。"></textarea>
+      <div id="newTaskReceipt" class="receipt" role="status" aria-live="polite" hidden></div>
+      <div class="sheet-actions">
+        <button id="newTaskCancel" class="sheet-cancel" type="button">取消</button>
+        <button id="newTaskCreate" class="send-btn" type="button">发送到电脑</button>
+      </div>
+      <p class="sheet-footnote">新会话使用电脑上的已装工作流和默认上下文；手机不能另选项目文件夹。给已有项目下指令时，直接选原会话。</p>
+    </section>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="./app.js" defer></script>
+</body>
+</html>

@@ -140,4 +140,4 @@ function coast(){
 try {
  const illustration=document.getElementById('coast')
  if(illustration)illustration.innerHTML=coast()
-}catch(e){console.warn('Selkimi illustration',e)}
+}catch(e){console.warn('Seow illustration',e)}

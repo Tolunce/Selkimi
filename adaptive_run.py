@@ -1,4 +1,4 @@
-"""Selkimi adapter for the portable scheduler. The existing workspace owns all writes."""
+"""Seow adapter for the portable scheduler. The existing workspace owns all writes."""
 import json
 import re
 import time
@@ -18,7 +18,7 @@ import workflows as W
 import os
 
 Halt=dispatch.Halt
-LOCAL_ONLY=os.environ.get("SELKIMI_LOCAL_ONLY")=="1"
+LOCAL_ONLY=os.environ.get("SEOW_LOCAL_ONLY")=="1"
 
 def configuration():
     cfg=dispatch.config()

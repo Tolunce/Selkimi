@@ -1,4 +1,4 @@
-"""Local, full-permission toolbox for Selkimi agents.
+"""Local, full-permission toolbox for Seow agents.
 
 This is the application's own local tool layer, built after reviewing ClawsGO's
 daemon capabilities with REA:
@@ -819,13 +819,30 @@ def _tool_prompt(task, actor=""):
 
 
 def _extract_marker_calls(text):
-    pat = re.compile(r"<<\s*TOOL_CALL\s*>>\s*(\{.*?\})\s*<<\s*END\s*>>", re.S | re.I)
-    for m in pat.finditer(text or ""):
+    text = str(text or "")
+    pat = re.compile(r"<<\s*TOOL_CALL\s*>>\s*", re.I)
+    decoder = json.JSONDecoder()
+    pos = 0
+    while True:
+        m = pat.search(text, pos)
+        if not m:
+            break
         try:
-            obj = json.loads(m.group(1))
-        except Exception:
+            # raw_decode handles nested braces and braces inside Python code.
+            obj, end = decoder.raw_decode(text, m.end())
+        except (TypeError, ValueError):
+            pos = m.end()
             continue
-        yield obj
+        after = text[end:]
+        # Canonical form requires <<END>>. DeepSeek occasionally ended a
+        # syntactically complete marker JSON with native DSML closing tags
+        # instead (observed 2026-12-22 on the desktop literature task). The
+        # JSON is complete in that case, so accept it as the same one call
+        # rather than making the model retry and showing a red "not executed".
+        if re.match(r"\s*<<\s*END\s*>>", after, re.I) or not after.strip() or re.match(
+                r"\s*<\s*/\s*(?:[|｜]{1,2}\s*)?(?:DSML\b|tool_call\s*>)", after, re.I):
+            yield obj
+        pos = end
     pat2 = re.compile(r"<\s*tool_call\s*>\s*(\{.*?\})\s*<\s*/\s*tool_call\s*>", re.S | re.I)
     for m in pat2.finditer(text or ""):
         try:
@@ -907,6 +924,52 @@ def parse_tool_calls(text):
         if call and not text[j:].strip():
             return [call]
     return []
+
+
+_DSML_WRAPPER_RE = re.compile(
+    r"<\s*/?\s*[|｜]{1,2}\s*DSML\s*[|｜]{1,2}\s*"
+    r"(?:calls?|invoke|parameter|tool_calls?|function_calls?)\b[^>]*>",
+    re.I,
+)
+
+
+def is_tool_wire_output(text):
+    """Whether an entire reply is just executable tool-call wire syntax.
+
+    Prose replies may discuss a tool marker without calling a tool; they must not be
+    executed. This predicate accepts canonical marker-only replies, pure
+    native DSML replies, and the observed hybrid where an otherwise complete
+    marker JSON is followed only by orphan DSML closing tags.
+    """
+    if not isinstance(text, str) or not text.strip():
+        return False
+    s = text.strip()
+    if re.match(r"^<<\s*TOOL_CALL\s*>>", s, re.I):
+        cleaned = _DSML_WRAPPER_RE.sub("", s).strip()
+        decoder = json.JSONDecoder()
+        pos = 0
+        while pos < len(cleaned):
+            m = re.match(r"\s*<<\s*TOOL_CALL\s*>>\s*", cleaned[pos:], re.I)
+            if not m:
+                return False
+            try:
+                _obj, end = decoder.raw_decode(cleaned, pos + m.end())
+            except (TypeError, ValueError):
+                return False
+            pos = end
+            ending = re.match(r"\s*<<\s*END\s*>>", cleaned[pos:], re.I)
+            if ending:
+                pos += ending.end()
+            if not cleaned[pos:].strip():
+                return True
+        return pos == len(cleaned)
+    # Native DSML: the parser checks the actual invoke/parameter structure;
+    # here require the whole reply to be wrapped in DSML rather than prose.
+    if re.match(r"^<\s*[|｜]{1,2}\s*DSML\s*[|｜]{1,2}\s*(?:calls?|invoke)\b", s, re.I):
+        return bool(re.search(r"<\s*/\s*[|｜]{1,2}\s*DSML\s*[|｜]{1,2}\s*(?:calls?|invoke)\s*>\s*$", s, re.I))
+    if re.match(r"^<\s*tool_call\s*>", s, re.I):
+        return bool(re.fullmatch(r"(?:\s*<\s*tool_call\s*>.*?<\s*/\s*tool_call\s*>\s*)+", s, re.S | re.I))
+    return False
 
 
 def parse_tool_call(text):
@@ -1109,7 +1172,7 @@ def run_stdio_mcp():
     """Minimal stdio JSON-RPC (newline-delimited) MCP server for external hosts.
 
     This exposes the same local tools to DeepSeek Harness, Langflow or any MCP
-    client if the user chooses to connect them. It is not required by Selkimi's
+    client if the user chooses to connect them. It is not required by Seow's
     own agent loop. No login: all calls use this Windows account's permissions.
     """
     def send(obj):
@@ -1128,7 +1191,7 @@ def run_stdio_mcp():
         params = req.get("params") or {}
         if method == "initialize":
             send({"jsonrpc": "2.0", "id": mid, "result": {"protocolVersion": params.get("protocolVersion", "2025-03-26"),
-                "capabilities": {"tools": {}}, "serverInfo": {"name": "Selkimi-local-toolbox", "version": "1.0.0"}}})
+                "capabilities": {"tools": {}}, "serverInfo": {"name": "Seow-local-toolbox", "version": "1.0.0"}}})
         elif method == "notifications/initialized":
             continue
         elif method == "tools/list":
@@ -1146,7 +1209,7 @@ def run_stdio_mcp():
 
 def main():
     import argparse
-    ap = argparse.ArgumentParser(description="Selkimi local toolbox")
+    ap = argparse.ArgumentParser(description="Seow local toolbox")
     ap.add_argument("--stdio", action="store_true", help="作为最小 MCP/JSON-RPC stdio 服务运行")
     ap.add_argument("--list", action="store_true", help="列出工具")
     ap.add_argument("--run", help="工具名")

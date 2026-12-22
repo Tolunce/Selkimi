@@ -281,7 +281,7 @@ def scan():
         try:
             if not path.is_file() or path.resolve()!=path or path.stat().st_size>200000:continue
             body=path.read_text(encoding="utf-8-sig")
-            sid=hashlib.sha256(("selkimi/research/"+name).encode()).hexdigest()[:16]
+            sid=hashlib.sha256(("seow/research/"+name).encode()).hexdigest()[:16]
             m=re.search(r"(?ms)^description:\s*(.+?)(?=\n(?:---|\w[\w-]*:))",body)
             desc=" ".join(m[1].lstrip(">|- \n").split()) if m else name
             catalog[sid]=dict(id=sid,name=name,desc=desc,source="科研工作站",path=str(path),text=body,researchPack=pack)
@@ -512,13 +512,13 @@ def start_quota_monitor():
         _quotaMonitorStarted=True
     for fn,interval in ((balance,4),(quota,90)):
         threading.Thread(target=periodic,args=(fn,interval),daemon=True,
-                         name="selkimi-"+fn.__name__).start()
+                         name="seow-"+fn.__name__).start()
     return True
 
 def refresh_quota():
     """Refresh in the background so a poll or button click never blocks on Codex."""
     for fn in (balance,quota):
-        threading.Thread(target=fn,daemon=True,name="selkimi-quota-refresh").start()
+        threading.Thread(target=fn,daemon=True,name="seow-quota-refresh").start()
 
 def start():
     for f,n in [(balance,4),(hardware,3),(quota,90),(refresh_vm,15)]:periodic(f,n)

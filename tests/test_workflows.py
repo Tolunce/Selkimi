@@ -8,7 +8,7 @@ import time
 import unittest
 from pathlib import Path
 
-_TMP = tempfile.TemporaryDirectory(prefix="Selkimi-wf-test-")
+_TMP = tempfile.TemporaryDirectory(prefix="Seow-wf-test-")
 os.environ["LOCALAPPDATA"] = _TMP.name  # keep tests away from the live DualDeskData directory
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -21,7 +21,7 @@ import workflows  # noqa: E402
 
 class WorkflowDefinitions(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(prefix="Selkimi-wf-store-")
+        self.tmp = tempfile.TemporaryDirectory(prefix="Seow-wf-store-")
         self.old_db = workflows.DB
         workflows.DB = Path(self.tmp.name) / "workflows.json"
 

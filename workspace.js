@@ -5,7 +5,7 @@ const key=location.hash.slice(1)||sessionStorage.keyDesk
 sessionStorage.keyDesk=key
 history.replaceState(null,'','/')
 let reload
-try{reload=JSON.parse(sessionStorage.getItem('Selkimi-reload-draft')||sessionStorage.getItem('tolunce-reload-draft')||'null')}catch{}
+try{reload=JSON.parse(sessionStorage.getItem('Seow-reload-draft')||sessionStorage.getItem('tolunce-reload-draft')||'null')}catch{}
 const editor=$('msg'),dialog=$('dialog'),scrollBox=$('scroll'),drafts=new Map(Object.entries(reload?.draft||{})),sending=new Set()
 let id=reload?.id||sessionStorage.activeGroup||'', t, data, seq=0, timer, toastTimer, composing=false, lastFeed='', oldRevision=''
 let pendingRoom='', navigation=0
@@ -176,7 +176,7 @@ function quotaOthersHTML(list){
  const configured=(Array.isArray(list)?list:[]).filter(x=>x.configured)
  let body=''
  if(!configured.length){
-  body='<p class="quotaEmpty">尚未配置外部模型。可在左侧「模型服务」接入 Gemini、Claude、Qwen 或 OpenAI 兼容 API。</p>'
+  body='<p class="quotaEmpty">尚未配置外部模型。可在左侧「模型服务」接入 Gemini、Qwen 或 OpenAI 兼容 API。本版本不提供 Claude / Anthropic 接口。</p>'
  }else{
   body=configured.map(x=>'<div class="quotaProvider"><b>'+esc(x.label||x.id||'API')+'</b><span>已配置 · '+esc(Number(x.modelCount)||0)+' 个模型</span></div>').join('')+
    '<p class="quotaNote">外部服务按量计费，各家 API 未提供统一的剩余额度查询；额度以服务商控制台为准。</p>'
@@ -222,7 +222,7 @@ const motions=new WeakMap()
 function canMove(){return !reduced.matches&&!document.hidden&&!!Element.prototype.animate}
 function motionPreference(){
  shell.classList.toggle('suspended',document.hidden)
- if(!canMove())for(const a of document.getAnimations())if(a.id==='selkimi')a.cancel()
+ if(!canMove())for(const a of document.getAnimations())if(a.id==='seow')a.cancel()
 }
 document.addEventListener('visibilitychange',motionPreference)
 reduced.addEventListener('change',motionPreference)
@@ -230,7 +230,7 @@ motionPreference()
 function glide(el,from,duration,delay=0,pseudoElement=null){
  if(!el||!canMove())return
  motions.get(el)?.cancel()
- const animation=el.animate([from,{}],{id:'selkimi',duration,delay,pseudoElement,fill:'backwards',easing:'cubic-bezier(.2,.75,.22,1)'})
+ const animation=el.animate([from,{}],{id:'seow',duration,delay,pseudoElement,fill:'backwards',easing:'cubic-bezier(.2,.75,.22,1)'})
  motions.set(el,animation)
 }
 function enter(el,x=0,y=8,duration=200,delay=0){
@@ -250,7 +250,7 @@ function fadeFeed(direction){
  scrollBox.before(old)
  old.scrollTop=scroll
  const exit=old.animate([{opacity},{opacity:0,transform:'translate('+(-direction*10)+'px,'+(direction?0:-6)+'px)'}],
-  {duration:115,easing:'ease-out',id:'selkimi',fill:'forwards'})
+  {duration:115,easing:'ease-out',id:'seow',fill:'forwards'})
  exit.onfinish=exit.oncancel=()=>old.remove()
 }
 // Measure only on navigation. The live editor follows its previous position,
@@ -338,7 +338,7 @@ $('find').onclick=()=>{
  modal('搜索群聊','<input id="query" type="search" placeholder="输入群聊名称" aria-label="群聊名称"><div id="results"></div>')
  const q=$('query')
  q.oninput=()=>{
-  const list=data.tasks.filter(x=>(groupName(x)+' '+x.projectName).toLowerCase().includes(q.value.trim().toLowerCase()))
+  const list=data.tasks.filter(x=>!x.research&&(groupName(x)+' '+x.projectName).toLowerCase().includes(q.value.trim().toLowerCase()))
   $('results').innerHTML=roomList(list,true)||'<p class="muted">找不到相符的群聊</p>'
  }
  q.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('results').querySelector('button')?.click()}
@@ -412,14 +412,16 @@ function render(change=false){
  $('previewRoute').hidden=!t.adaptive||t.running
  $('hint').hidden=!!t.adaptive
  $('quotaWindow').hidden=!!data.localOnly
- setHTML($('groups'),recentGroups(data.tasks))
+ const chatList=recentGroups(data.tasks.filter(x=>!x.research))
+ const projects=w.researchMode?recentGroups(data.tasks.filter(x=>x.research))+'<div class="caption labChats">最近群聊</div>':''
+ setHTML($('groups'),projects+chatList)
  drawPictures()
  setHTML($('route'),route(members))
  const assignments=t.assignments||[]
  const tasks=assignments.map(x=>'<div class="task"><small>'+esc((x.needs?x.owner+' · ':'')+x.member+' · '+x.status)+'</small><div>'+esc(x.task)+'</div><small>验收 · '+esc(x.accept)+'</small>'+(x.needs?'<div class="muted">'+esc((x.needs.length?'依赖 '+x.needs.join('、')+' · ':'')+(x.files?.join('、')||'只读'))+'</div>':'')+'</div>').join('')
  const tasksDone=assignments.filter(x=>x.status==='已提交').length
  const taskFold=assignments.length?'<details class="taskFold" id="taskFold"'+(tasksOpen?' open':'')+'><summary><b>任务分工</b><small>'+tasksDone+' / '+assignments.length+' 已提交</small></summary><div class="taskList">'+tasks+'</div></details>':''
- const settings=dispatchPanel(t)+taskFold+longHorizonHTML(t)+
+ const settings=w.researchMode?labDetails(members):dispatchPanel(t)+taskFold+longHorizonHTML(t)+
  (t.adaptive?'<h4>原工作流<button data-do="flow">查看</button></h4><p>'+esc(w.name)+' · 已暂停</p>':'<h4>工作流<button data-do="flow">编辑</button></h4><b>'+esc(w.name)+'</b>'+roster(members))+
  '<h4>项目<button data-do="project">设置</button></h4><div class="path">'+esc(t.project||'尚未选择项目')+'</div>'+
  (t.legacyProject?'<p>旧项目需要重新选择</p>':'')+
@@ -467,8 +469,8 @@ async function sync(){
   pendingRoom=''
   t=x.current;id=t.id;sessionStorage.activeGroup=id
   if(change){
-   editor.value=(reload?.id===id?reload.msg:drafts.get(id))??''
-   reload=null;activity=false;tasksOpen=false;sessionStorage.removeItem('Selkimi-reload-draft');sessionStorage.removeItem('tolunce-reload-draft')
+   editor.value=(reload?.id===id?reload.msg:drafts.get(id))??(t.researchConfig?.pending?t.researchConfig.topic:'')
+   reload=null;activity=false;tasksOpen=false;sessionStorage.removeItem('Seow-reload-draft');sessionStorage.removeItem('tolunce-reload-draft')
   }
   try{
    render(change)
@@ -477,7 +479,7 @@ async function sync(){
   }catch(e){
    lastFeed=''
    $('status').textContent='界面显示异常，正在重试'
-   console.error('Selkimi render', e)
+   console.error('Seow render', e)
   }
  }catch(e){
   if(s!==seq)return
@@ -487,7 +489,7 @@ async function sync(){
 }
 // Each group owns its draft. Restore the right one after a page refresh too.
 window.addEventListener('pagehide',()=>{
- if(t)sessionStorage.setItem('Selkimi-reload-draft',JSON.stringify({id:t.id,msg:editor.value,draft:Object.fromEntries(drafts)}))
+ if(t)sessionStorage.setItem('Seow-reload-draft',JSON.stringify({id:t.id,msg:editor.value,draft:Object.fromEntries(drafts)}))
 })
 function resize(){editor.style.height='auto';editor.style.height=Math.min(205,Math.max(66,editor.scrollHeight))+'px';drafts.set(id,editor.value)}
 editor.oninput=resize
@@ -497,14 +499,20 @@ editor.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&!composing&&e.keyCode!=
 async function send(){
  if(!t||shell.classList.contains('loading')||pendingRoom||t.id!==id||composing||sending.has(id))return
  const text=editor.value,g=id,pics=pictures.get(g)||[]
- if(t.groupFlow?.researchMode&&!t.running)return openLab(true,text)
+ if(t.groupFlow?.researchMode&&!t.running&&!text.trim())return note('请写下研究目标，或从科研设置选择项目。')
  if(t.running&&t.researchConfig?.local&&t.groupFlow?.researchMode)return note('本地运行结束后可调整参数。')
  if(!text.trim()&&!pics.length)return editor.focus()
  if(loadingImages.has(g))return note('图片正在读取，请稍候')
  if(pics.length&&t.running)return note('图片已保留，请在本轮结束后发送')
  activity=false;sending.add(g);editor.value='';resize();editor.focus()
  try{
-  await api(t.running?'steer':'send',{id:g,text,turn:t.turn,groupVersion:2,images:pics,vision:visionChoice.get(g)||'ocr'})
+  if(t.groupFlow?.researchMode&&!t.running){
+   const prev=t.researchConfig
+   const research=prev&&!prev.demo?{...prev,query:prev.pending?prev.query:''}:{toolchain:'stage'}
+   research.agentMode=$('agentMode').value
+   if(data.localOnly)Object.assign(research,{local:true,toolchain:'off'})
+   await api('researchStart',{id:g,path:t.project||'',reuse:true,text,research,images:pics,vision:visionChoice.get(g)||'ocr'})
+  }else await api(t.running?'steer':'send',{id:g,text,turn:t.turn,groupVersion:2,images:pics,vision:visionChoice.get(g)||'ocr'})
   pictures.delete(g)
   if(id===g){scrollBox.scrollTop=scrollBox.scrollHeight;await sync()}
  }catch(e){
@@ -519,7 +527,7 @@ $('send').onclick=send
 $('stop').onclick=()=>api('stop',{turn:t.turn}).then(sync).catch(error)
 $('new').onclick=async()=>{
  if($('new').disabled)return
- if(t&&groupName(t)==='新群聊'&&!t.running&&!t.project&&!t.messages.length&&!t.events.length&&!editor.value.trim()&&!pictures.get(t.id)?.length&&!t.skills.length&&!t.legacyProject&&t.adaptiveEligible){
+ if(t&&!t.groupFlow?.researchMode&&groupName(t)==='新群聊'&&!t.running&&!t.project&&!t.messages.length&&!t.events.length&&!editor.value.trim()&&!pictures.get(t.id)?.length&&!t.skills.length&&!t.legacyProject&&t.adaptiveEligible){
   dismiss();activity=false;render();editor.focus();note('当前已是空白群聊');return
  }
  $('new').disabled=true
@@ -607,7 +615,8 @@ document.addEventListener('click',e=>{
  if(b.classList.contains('copy'))navigator.clipboard.writeText(b.dataset.copy!==undefined?t.messages[b.dataset.copy].text:b.previousElementSibling.textContent).then(()=>note('已复制')).catch(error)
  if(b.dataset.do==='skills')$('library').click()
  if(b.dataset.do==='project')projectDialog().catch(error)
- if(b.dataset.do==='flow')openWorkflows()
+ if(b.dataset.do==='flow')openWorkflows(b.dataset.stage)
+ if(b.dataset.do==='labOptions')$('labOptions').click()
 })
 function roleOptions(role){
  const choices=[{id:'GPT',label:modelName('GPT')},{id:'DS',label:modelName('DS')},...data.models]

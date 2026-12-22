@@ -27,7 +27,7 @@ def word(folder, md, status):
         style.paragraph_format.line_spacing = 1.25
         for border in style.element.xpath(".//w:pBdr"):
             border.getparent().remove(border)
-    sec.header.paragraphs[0].add_run("SELKIMI     /     RESEARCH                                          "+status).font.size = Pt(9)
+    sec.header.paragraphs[0].add_run("SEOW     /     RESEARCH                                          "+status).font.size = Pt(9)
     foot = sec.footer.paragraphs[0]
     foot.alignment = 2
     field = OxmlElement("w:fldSimple")

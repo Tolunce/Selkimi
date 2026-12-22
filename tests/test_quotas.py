@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-os.environ.setdefault("LOCALAPPDATA", tempfile.mkdtemp(prefix="Selkimi-quota-test-"))
+os.environ.setdefault("LOCALAPPDATA", tempfile.mkdtemp(prefix="Seow-quota-test-"))
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -120,15 +120,15 @@ class ProviderQuotaOverviewTests(unittest.TestCase):
             with patch.object(providers, "_path", lambda: Path(tmp) / "providers.json"):
                 providers.save_config([
                     {"id": "gemini", "apiKey": "secret-gemini-key", "modelsText": "gm-1\ngm-2"},
-                    {"id": "claude", "modelsText": "cl-1"},
                 ])
                 rows = providers.quota_overview()
         by_id = {x["id"]: x for x in rows}
         self.assertTrue(by_id["gemini"]["configured"])
         self.assertEqual(by_id["gemini"]["modelCount"], 2)
         self.assertEqual(by_id["gemini"]["label"], "Gemini")
-        self.assertFalse(by_id["claude"]["configured"])
-        self.assertEqual(by_id["claude"]["modelCount"], 0)
+        self.assertNotIn("claude", by_id)
+        with self.assertRaises(ValueError):
+            providers.save_config([{"id": "claude", "modelsText": "cl-1"}])
         self.assertNotIn("secret-gemini-key", json.dumps(rows, ensure_ascii=False))
         self.assertNotIn("apiKey", rows[0])
 

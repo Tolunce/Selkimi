@@ -4,10 +4,10 @@
 // (vendored in avatar-engine.js) or use a small image stored by appearance.py.
 let appearanceState={theme:'modern',avatars:{}}
 let appearanceDraft=null,appearanceEdit=null,appearanceUploadRole=null
-const AP_ROLES=['GPT','DS','gemini','claude','qwen','openai']
-const AP_ROLE_LABEL={GPT:'GPT · 龙妈',DS:'DeepSeek · 肥鱼',gemini:'Gemini',claude:'Claude',qwen:'Qwen',openai:'OpenAI 兼容'}
+const AP_ROLES=['GPT','DS','gemini','qwen','openai']
+const AP_ROLE_LABEL={GPT:'GPT · 龙妈',DS:'DeepSeek · 肥鱼',gemini:'Gemini',qwen:'Qwen',openai:'OpenAI 兼容'}
 const AP_STYLE_LABEL={initials:'字母徽章',lorelei:'手绘人物',adventurer:'冒险者',funEmoji:'趣表情',thumbs:'拇指',shapes:'几何'}
-const AP_PALETTE={GPT:'e2ece5',DS:'dce8f3',gemini:'e9e2f7',claude:'f2e4d7',qwen:'e2ebf7',openai:'e8eae6'}
+const AP_PALETTE={GPT:'e2ece5',DS:'dce8f3',gemini:'e9e2f7',qwen:'e2ebf7',openai:'e8eae6'}
 const avatarEngineCache=new Map()
 
 function applyAppearance(a){
@@ -23,7 +23,7 @@ function dicebearAvatar(config){
  const key=JSON.stringify([config.style,config.seed,config.background])
  if(avatarEngineCache.has(key))return avatarEngineCache.get(key)
  let src=''
- try{src=window.SelkimiAvatarEngine?.render(config.style,{seed:config.seed,background:config.background})||''}catch(e){console.warn('Selkimi avatar',e)}
+ try{src=window.SeowAvatarEngine?.render(config.style,{seed:config.seed,background:config.background})||''}catch(e){console.warn('Seow avatar',e)}
  avatarEngineCache.set(key,src)
  return src
 }
@@ -65,9 +65,9 @@ function avatarPreview(role,state){return avatarMarkup(role,state)||letterAvatar
 function apEscape(s){return esc(s)}
 function appearanceHTML(){
  const d=appearanceDraft||{theme:'modern',avatars:{}}
- let h='<div class="apPanel"><p class="apIntro">把界面风格和每位成员的形象调成你喜欢的样子。设置只保存在这台电脑；默认是全新 Selkimi 外观。</p>'
+ let h='<div class="apPanel"><p class="apIntro">把界面风格和每位成员的形象调成你喜欢的样子。设置只保存在这台电脑；默认是全新 Seow 外观。</p>'
  h+='<section class="apSection"><h4>界面主题</h4><div class="apThemes">'
- for(const [id,title,desc] of [['modern','全新 Selkimi · 默认','暖白纸张、松绿强调色、字母头像'],['classic','龙妈与肥鱼 · 暖白松绿','手绘海岸、衬线字体 · 原版动态形象']]){
+ for(const [id,title,desc] of [['modern','全新 Seow · 默认','暖白纸张、松绿强调色、字母头像'],['classic','龙妈与肥鱼 · 暖白松绿','手绘海岸、衬线字体 · 原版动态形象']]){
   h+='<button type="button" class="apTheme '+id+(d.theme===id?' selected':'')+'" data-av="theme" data-v="'+id+'" aria-pressed="'+(d.theme===id)+'"><span class="apSwatch '+id+'"><i></i><i></i><i></i></span><b>'+title+'</b><small>'+desc+'</small></button>'
  }
  h+='</div></section><section class="apSection"><h4>成员形象</h4><p class="apHint">“跟随主题”使用当前主题默认形象；也可以选择开源 DiceBear 生成，或上传自己的图片。</p><div class="apRoles">'

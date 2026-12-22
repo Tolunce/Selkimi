@@ -7,7 +7,7 @@ import threading
 import unittest
 from pathlib import Path
 
-_TMP = tempfile.TemporaryDirectory(prefix="Selkimi-toolbox-test-")
+_TMP = tempfile.TemporaryDirectory(prefix="Seow-toolbox-test-")
 os.environ["LOCALAPPDATA"] = _TMP.name
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -21,7 +21,7 @@ import workflows  # noqa: E402
 
 class LocalToolboxTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(prefix="Selkimi-tools-work-")
+        self.tmp = tempfile.TemporaryDirectory(prefix="Seow-tools-work-")
         self.root = Path(self.tmp.name)
         self.old_audit = toolbox.AUDIT
         toolbox.AUDIT = self.root / "toolbox-audit.jsonl"
@@ -37,7 +37,7 @@ class LocalToolboxTests(unittest.TestCase):
         return res
 
     def test_files_outside_project_and_chat_cards(self):
-        other = tempfile.mkdtemp(prefix="Selkimi-tools-outside-")
+        other = tempfile.mkdtemp(prefix="Seow-tools-outside-")
         p = Path(other) / "nested" / "note.txt"
         # absolute path outside the task's project: proves there is no project fence
         r = self.run_tool("fs_write", {"path": str(p), "content": "alpha\nold line\n"})
@@ -88,6 +88,25 @@ class LocalToolboxTests(unittest.TestCase):
         multi = text.replace("</｜｜DSML｜｜ invoke>",
                              '</｜｜DSML｜｜ invoke>\n<｜｜DSML｜｜ invoke name="fs_list"><｜｜DSML｜｜ parameter name="path" string="true">.</｜｜DSML｜｜ parameter></｜｜DSML｜｜ invoke>')
         self.assertEqual([c[0] for c in toolbox.parse_tool_calls(multi)], ["run_powershell", "fs_list"])
+        self.assertTrue(toolbox.is_tool_wire_output(text))
+
+    def test_hybrid_tool_call_with_orphan_dsml_closers_is_parsed_once(self):
+        # Exact failure from the desktop literature task: complete marker JSON,
+        # missing <<END>>, then native DSML closing tags left over from the model.
+        raw = ('<<TOOL_CALL>>{"name":"run_python","arguments":{"code":"print(1)\\n"}}'
+               '</｜｜DSML｜｜ parameter>\n</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>')
+        calls = toolbox.parse_tool_calls(raw)
+        self.assertEqual(calls, [("run_python", {"code": "print(1)\n"})])
+        self.assertTrue(toolbox.is_tool_wire_output(raw))
+        # A marker mentioned inside prose is not an executable whole-reply call.
+        self.assertFalse(toolbox.is_tool_wire_output("下面只是示例，不要执行：" + raw))
+        # Canonical multiple calls and native DSML remain accepted.
+        self.assertTrue(toolbox.is_tool_wire_output(
+            '<<TOOL_CALL>>{"name":"fs_list","arguments":{}}<<END>>\n'
+            '<<TOOL_CALL>>{"name":"fs_read","arguments":{"path":"a.txt"}}<<END>>'))
+        self.assertFalse(toolbox.is_tool_wire_output(
+            '<<TOOL_CALL>>{"name":"fs_list","arguments":{}}<<END>> 请再检查。'))
+        self.assertTrue(toolbox.is_tool_wire_output('<<TOOL_CALL>>{"name":"fs_list","arguments":{}}'))
 
     def test_native_dsml_call_executes_in_agent_loop(self):
         emitted = []

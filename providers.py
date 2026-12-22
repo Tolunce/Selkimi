@@ -1,7 +1,9 @@
-"""Optional external LLM providers: Gemini, Claude, Qwen and OpenAI-compatible APIs.
+"""Optional external LLM providers: Gemini, Qwen and OpenAI-compatible APIs.
 
 Keys live only in %LOCALAPPDATA%/DualDeskData/providers.json. Nothing here is
 sent anywhere except the provider chosen by the user for that call.
+Seow 0.9 does not accept an Anthropic protocol, credential entry or Claude
+model alias here.
 """
 import json
 import os
@@ -15,14 +17,18 @@ from pathlib import Path
 import engines
 import language_pref
 
-ORDER = ("gemini", "claude", "qwen", "openai")
+ORDER = ("gemini", "qwen", "openai")
+NO_CLAUDE = re.compile(r"claude|anthropic", re.I)
+
+
+def _no_claude(*values):
+    return any(isinstance(value, str) and NO_CLAUDE.search(value) for value in values)
+
+
 DEFAULTS = {
     "gemini": {"label": "Gemini", "protocol": "gemini",
                "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
                "models": ["gemini-2.5-pro", "gemini-2.5-flash"]},
-    "claude": {"label": "Claude", "protocol": "anthropic",
-               "baseUrl": "https://api.anthropic.com",
-               "models": ["claude-sonnet-4-5", "claude-opus-4-1", "claude-haiku-4-5"]},
     "qwen": {"label": "Qwen（通义千问）", "protocol": "openai",
              "baseUrl": "https://dashscope.aliyuncs.com/compatible-mode/v1",
              "models": ["qwen3-max", "qwen-plus", "qwen-flash"]},
@@ -45,14 +51,21 @@ def _read():
     for pid in ORDER:
         raw = data.get(pid) if isinstance(data.get(pid), dict) else {}
         d = DEFAULTS[pid]
+        # Also sanitize keys/models saved by older builds. This build
+        # must never expose a legacy entry merely because it remains on disk.
+        legacy_base = str(raw.get("baseUrl") or "").strip()
+        if _no_claude(legacy_base):
+            raw = {}
+        base_url = str(raw.get("baseUrl") or d["baseUrl"]).strip()
         models = raw.get("models")
         if isinstance(models, str):
             models = [x.strip() for x in re.split(r"[,\n]+", models) if x.strip()]
         if not isinstance(models, list):
             models = list(d["models"])
+        models = [str(x).strip() for x in models if str(x).strip() and not _no_claude(str(x))]
         out[pid] = {"label": d["label"], "protocol": d["protocol"],
-                    "baseUrl": str(raw.get("baseUrl") or d["baseUrl"]).strip(),
-                    "models": [str(x).strip() for x in models if str(x).strip()][:40],
+                    "baseUrl": base_url,
+                    "models": models[:40],
                     "apiKey": str(raw.get("apiKey") or "").strip()}
     return out
 
@@ -85,16 +98,23 @@ def save_config(updates):
     for u in updates:
         pid = u.get("id")
         if pid not in ORDER:
+            if _no_claude(str(pid or "")):
+                raise ValueError("Seow 0.9 不提供 Claude / Anthropic 接口。")
             raise ValueError("未知的 API 模型提供方")
         c = cfg[pid]
         base = str(u.get("baseUrl", c["baseUrl"])).strip()
+        if _no_claude(base):
+            raise ValueError("Seow 0.9 不提供 Claude / Anthropic 接口或 Base URL。")
         url=urllib.parse.urlsplit(base)
         if base and (not url.hostname or url.username or url.password or url.query or url.fragment or
                      not (url.scheme=="https" or (url.scheme=="http" and url.hostname in ("127.0.0.1","localhost","::1")))):
             raise ValueError("Base URL 必须是 https:// 或本机 http:// 地址")
         c["baseUrl"] = base
         models = u.get("modelsText", "\n".join(c["models"]))
-        c["models"] = [x.strip() for x in re.split(r"[,\n]+", str(models)) if x.strip()][:40]
+        parsed = [x.strip() for x in re.split(r"[,\n]+", str(models)) if x.strip()][:40]
+        if any(_no_claude(x) for x in parsed):
+            raise ValueError("Seow 0.9 不接受 Claude / Anthropic 模型。")
+        c["models"] = parsed
         if u.get("clearKey"):
             c["apiKey"] = ""
         elif str(u.get("apiKey") or "").strip():
@@ -136,12 +156,14 @@ def quota_overview():
 
 def short_label(model_id):
     pid = str(model_id or "").split(":", 1)[0]
-    return {"gemini": "Gemini", "claude": "Claude", "qwen": "Qwen", "openai": "API"}.get(pid, "API")
+    return {"gemini": "Gemini", "qwen": "Qwen", "openai": "API"}.get(pid, "API")
 
 
 def _entry(model_id):
     if not isinstance(model_id, str) or ":" not in model_id:
         raise ValueError("请先在“API 模型”中配置并选择外部模型")
+    if _no_claude(model_id):
+        raise ValueError("Seow 0.9 不提供 Claude / Anthropic 模型接口。")
     pid, model = model_id.split(":", 1)
     if pid not in ORDER or not model:
         raise ValueError("外部模型无效")
@@ -150,7 +172,7 @@ def _entry(model_id):
         raise ValueError("尚未配置 " + c["label"] + " 的 API Key")
     if not c["baseUrl"]:
         raise ValueError("尚未配置 " + c["label"] + " 的 Base URL")
-    if model not in c["models"]:
+    if model not in c["models"] or _no_claude(model):
         raise ValueError("该模型已不在 API 模型设置的模型列表中，请重新选择")
     return pid, model, c
 
@@ -224,27 +246,6 @@ def chat(model_id, prompt, stream, cancel, images=None):
                 if u:
                     usage_in = _num(u.get("promptTokenCount"))
                     usage_out = _num(u.get("candidatesTokenCount"))
-    elif c["protocol"] == "anthropic":
-        url = base + "/v1/messages"
-        body = {"model": model, "max_tokens": 8192, "stream": True,
-                "messages": [{"role": "user", "content": prompt}]}
-        if images:
-            body["messages"][0]["content"]=[{"type":"text","text":prompt}]+[
-                {"type":"image","source":{"type":"base64","media_type":"image/png","data":u.split(",",1)[1]}} for u in images]
-        with _post(url, {"x-api-key": c["apiKey"], "anthropic-version": "2023-06-01"}, body, cancel, label) as resp:
-            for e in _events(resp, cancel):
-                typ = e.get("type")
-                if typ == "message_start":
-                    usage_in = _num((e.get("message") or {}).get("usage", {}).get("input_tokens"))
-                elif typ == "content_block_delta":
-                    d = e.get("delta") or {}
-                    if d.get("type") == "text_delta" and d.get("text"):
-                        parts.append(d["text"])
-                        stream(d["text"])
-                elif typ == "message_delta":
-                    usage_out = _num((e.get("usage") or {}).get("output_tokens"))
-                elif typ == "error":
-                    raise ValueError(label + " API：" + str((e.get("error") or {}).get("message") or e.get("error"))[:400])
     else:  # OpenAI-compatible: Qwen DashScope, Kimi, GLM, Grok, OpenRouter, DeepSeek API ...
         url = base + "/chat/completions"
         body = {"model": model, "stream": True,

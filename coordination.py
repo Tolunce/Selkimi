@@ -92,6 +92,9 @@ class Team:
         self.last_edit_revision=-1
         self.approval=-1
         self.reviewed=set()
+        # Set by research.Run.attach for a research-workstation turn.  The lab
+        # owns the stage-scoped tool registry, run workspace and audit trail.
+        self.lab=None
         self.peers=[n for n in wf['nodes'] if n['type']=='agent' and n['id']!=wf['start'] and not review_node(n,wf)]
         if not self.peers:self.peers=[n for n in wf['nodes'] if n['type']=='agent' and n['id']!=wf['start']]
         self.roster=wf['start']+' · '+W.node_by_id(wf,wf['start'])['role']+' · 本轮负责分析，不做文件修改\n'+'\n'.join(n['id']+' · '+n['role']+' · '+n['title']+' · '+str(n.get('prompt',''))[:130] for n in self.peers)
@@ -123,6 +126,8 @@ class Team:
             return len(I.delivered(self.t)),I.delivered_block(self.t,tail=256)
 
     def tool(self,n,name,args,actor,read_only):
+        if getattr(self,"lab",None) is not None:
+            return self.lab.invoke_tool(name,args,n,actor,read_only)
         if name in ('fs_edit','fs_create'):
             if read_only:return dict(ok=False,output='规划与复核步骤只读。')
             owns=n.get('owns') or []
@@ -159,11 +164,14 @@ class Team:
     def run(self,n,base,invoke,stream,reset,parallel=False,interruptible=False):
         lead=n['id']==self.wf['start']
         readonly=parallel or lead or review_node(n,self.wf)
+        lab=getattr(self,"lab",None)
+        lab_tools=bool(lab and lab.supports_tools(n))
         actor=n['role']+' · '+n['id']
         assigned=[r for r in self.t['assignments'] if r['owner']==n['id']]
         for r in assigned:r['status']='处理中'
         if lead:
-            duty=('先完整读取任务。此时不使用工具、不讨论调用方法。按语义目标拆分，保留否定要求、依赖和验收条件，'
+            duty=(lab.lead_duty(self.roster) if lab is not None else
+                  '先完整读取任务。此时不使用工具、不讨论调用方法。按语义目标拆分，保留否定要求、依赖和验收条件，'
                   '复杂问题先区分事实、假设、根因和证据缺口。你在此步直接完成分析，把具体交付分给其余成员。简单请求只分一项。保留本步骤要求的契约。逐行写 [节点id] 具体交付 | 验收条件 。'
                   '只从下列执行成员中分配，复核由流程另行安排。相互独立的工作分开，注明先后依赖。\n'+self.roster)
         else:
@@ -177,7 +185,7 @@ class Team:
         usage={}
         failures=0
         count=0
-        cap=24 if self.long else 8
+        cap=24 if self.long else (lab.toolkit.cap if lab_tools else 8)
         while True:
             check(self.cancel)
             revision,steer=self.steering()
@@ -187,14 +195,19 @@ class Team:
                 blocks=[x for x in blocks if '工具结果' in x][-1:]
             self.revision=revision
             stopped=self.ws.blocked or count>=cap
-            rules=('工具已暂停。根据已有证据完成其余任务，不再调用工具。' if stopped else '' if lead else self.ws.describe())
+            if stopped:
+                rules='工具已暂停。根据已有证据完成其余任务，不再调用工具。'
+            elif lead:
+                rules=lab.tool_prompt(n) if lab_tools else ''
+            else:
+                rules=lab.tool_prompt(n) if lab is not None else self.ws.describe()
             if self.long and not lead and not readonly:rules+='\n可用 lh_memory_write(text,kind,key) 记录已核验决定。'
             # The lead reads the unabridged intake. Workers prioritise new instructions
             # and the most recent evidence; optional skills/history fill spare space.
             if lead:
                 parts=[(steer,24000),(duty,2400),('完整原始要求\n'+self.user,len(self.user)+20),
                        (n['prompt'],4500),('同群前情\n'+self.history if self.history else '',7000),
-                       (self.skills,4000),('\n'.join(blocks[-2:]),1000)]
+                       (self.skills,4000),(rules,7500),('\n'.join(blocks[-2:]),1000)]
             elif not self.long:
                 parts=[(steer,24000),(duty,2400),(base,54000),(rules,19000),
                        ('\n'.join(blocks[-3:])[-12000:],12000),('接单计划\n'+self.plan,4200),
@@ -231,13 +244,13 @@ class Team:
                 if not MARKER.search(text):blocks.append('插话前的草稿，仅保留与新要求一致的成果：\n'+clipped(text,3000))
                 continue
             calls=toolbox.parse_tool_calls(text) if MARKER.search(text) else []
-            if calls and not re.fullmatch(r'\s*(?:<<\s*TOOL_CALL\s*>>.*?<<\s*END\s*>>\s*)+',text,re.S|re.I):calls=[]
+            if calls and not toolbox.is_tool_wire_output(text):calls=[]
             if not calls and not MARKER.search(text):
                 gate.finish(False)
                 self.accept(n,text)
                 return text,usage,*result[2:]
             gate.finish(True)
-            if lead or stopped or not calls:
+            if (lead and not lab_tools) or stopped or not calls:
                 chat_cards.add_log(self.t,n['title']+' · 工具请求',[],raw=text,status='warn',summary='没有执行。已回到当前分工。')
                 failures+=1
                 if lead and failures>1:
@@ -252,7 +265,7 @@ class Team:
                 check(self.cancel)
                 if I.has_pending(self.t) or revision!=len(I.delivered(self.t)):break
                 key=(name,json.dumps(args,sort_keys=True),self.ws.version)
-                if key in seen:
+                if key in seen and not (lab and name in ('TaskList','TaskOutput','TaskGet','ListAgents','CronList','SendMessage','EnterPlanMode','ExitPlanMode','EnterWorktree','ExitWorktree')):
                     failures=2
                     break
                 seen.add(key)
@@ -263,9 +276,16 @@ class Team:
                 failures=0 if r.get('ok') else failures+1
                 blocks.append('--- 工具结果 ---\n'+name+' '+json.dumps(args,ensure_ascii=False)[:240]+'\n'+toolbox._format_result_for_model(r))
                 if failures>=2:break
-            if failures>=2 or count>=cap:
+            if failures>=2:
                 self.ws.blocked='检测到重复请求、连续失败或已达到调用上限'
                 chat_cards.add_log(self.t,n['title']+' · 暂停工具',[],raw=text,status='warn',summary=self.ws.blocked+'，继续其余工作。')
+            elif count>=cap:
+                if lab is not None:
+                    chat_cards.add_log(self.t,n['title']+' · 工具调用达到上限',[],raw=text,status='warn',
+                                       summary='本轮工具调用达到 '+str(cap)+' 次，请根据已有结果交付。')
+                else:
+                    self.ws.blocked='检测到重复请求、连续失败或已达到调用上限'
+                    chat_cards.add_log(self.t,n['title']+' · 暂停工具',[],raw=text,status='warn',summary=self.ws.blocked+'，继续其余工作。')
 
 
     def approve(self,roles):
